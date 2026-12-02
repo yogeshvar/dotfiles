@@ -69,7 +69,7 @@ alt-r = 'layout tiles horizontal vertical'        # rotate split direction
 alt-s = 'layout accordion horizontal vertical'    # stacked (was yabai stack)
 alt-slash = 'layout tiles horizontal vertical'    # same as alt-r (AeroSpace's standard key)
 alt-comma = 'layout accordion horizontal vertical' # same as alt-s (AeroSpace's standard key)
-alt-shift-r = 'mode resize'                       # then h/j/k/l repeatedly, esc to finish
+alt-shift-r = ['mode resize', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=resize']                       # then h/j/k/l repeatedly, esc to finish
 alt-b = 'layout tiles'                            # back to tiling (was yabai bsp)
 alt-f = 'layout floating tiling'                  # float toggle
 alt-shift-space = 'fullscreen'
@@ -107,19 +107,19 @@ alt-ctrl-3 = 'move-node-to-workspace --focus-follows-window 3'
 alt-ctrl-4 = 'move-node-to-workspace --focus-follows-window 4'
 alt-ctrl-5 = 'move-node-to-workspace --focus-follows-window 5'
 
-alt-shift-semicolon = 'mode service'
+alt-shift-semicolon = ['mode service', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=service']
 
 # ─── service mode: rarely-used actions, one key then back to main ─────────────
 [mode.service.binding]
-esc = ['reload-config', 'mode main']
-r = ['flatten-workspace-tree', 'mode main']      # reset layout
-f = ['layout floating tiling', 'mode main']
-b = ['balance-sizes', 'mode main']
-backspace = ['close-all-windows-but-current', 'mode main']
-alt-shift-h = ['join-with left', 'mode main']
-alt-shift-j = ['join-with down', 'mode main']
-alt-shift-k = ['join-with up', 'mode main']
-alt-shift-l = ['join-with right', 'mode main']
+esc = ['reload-config', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+r = ['flatten-workspace-tree', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']      # reset layout
+f = ['layout floating tiling', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+b = ['balance-sizes', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+backspace = ['close-all-windows-but-current', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+alt-shift-h = ['join-with left', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+alt-shift-j = ['join-with down', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+alt-shift-k = ['join-with up', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+alt-shift-l = ['join-with right', 'mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
 
 # ─── resize mode: alt-shift-r, then tap h/j/k/l as often as you like ──────────
 [mode.resize.binding]
@@ -130,8 +130,8 @@ k = 'resize height -50'
 minus = 'resize smart -50'
 equal = 'resize smart +50'
 e = 'balance-sizes'
-esc = 'mode main'
-enter = 'mode main'
+esc = ['mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
+enter = ['mode main', 'exec-and-forget sketchybar --trigger aerospace_mode_change MODE=main']
 
 # ─── window rules ─────────────────────────────────────────────────────────────
 [[on-window-detected]]

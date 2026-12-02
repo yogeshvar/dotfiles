@@ -1,118 +1,75 @@
 local icons = require("icons")
 local colors = require("colors")
+local settings = require("settings")
 
-local whitelist = { ["Spotify"] = true,
-                    ["Music"] = true    };
+-- "Now playing" island: Spotify, Apple Music or spotify_player (terminal).
+-- Polls ~/dotfiles/bin/now-playing (sketchybar's media_change event depends on a
+-- private macOS API that recent versions block). Shown only while music plays;
+-- click for ⏮ ⏯ ⏭.
+local NOW = os.getenv("HOME") .. "/dotfiles/bin/now-playing"
+local NOTE = "􀑪"   -- SF Symbol music.note
+local APP_COLOR = { Spotify = colors.green, spotify_player = colors.green, Music = colors.pink }
 
-local media_cover = sbar.add("item", {
+local media = sbar.add("item", "media.now", {
   position = "right",
+  drawing = false,
+  updates = true,      -- keep polling while hidden, so it can appear
+  update_freq = 5,
+  icon = {
+    string = NOTE,
+    color = colors.green,
+    padding_left = 10,
+    padding_right = 6,
+    font = { size = 14.0 },
+  },
+  label = {
+    color = colors.white,
+    padding_right = 10,
+    max_chars = 32,
+    font = { style = settings.font.style_map["Semibold"], size = 12.0 },
+  },
   background = {
-    image = {
-      string = "media.artwork",
-      scale = 0.85,
-    },
-    color = colors.transparent,
+    color = colors.island,
+    height = 30,
+    border_color = colors.island_border,
+    border_width = 1,
   },
-  label = { drawing = false },
-  icon = { drawing = false },
-  drawing = false,
-  updates = true,
-  popup = {
-    align = "center",
-    horizontal = true,
-  }
+  popup = { align = "center", horizontal = true },
 })
 
-local media_artist = sbar.add("item", {
-  position = "right",
-  drawing = false,
-  padding_left = 3,
-  padding_right = 0,
-  width = 0,
-  icon = { drawing = false },
-  label = {
-    width = 0,
-    font = { size = 9 },
-    color = colors.with_alpha(colors.white, 0.6),
-    max_chars = 18,
-    y_offset = 6,
-  },
-})
+sbar.add("item", "media.padding", { position = "right", width = settings.group_paddings })
 
-local media_title = sbar.add("item", {
-  position = "right",
-  drawing = false,
-  padding_left = 3,
-  padding_right = 0,
-  icon = { drawing = false },
-  label = {
-    font = { size = 11 },
-    width = 0,
-    max_chars = 16,
-    y_offset = -5,
-  },
-})
+local function control(cmd)
+  return function()
+    sbar.exec(NOW .. " " .. cmd, function() media:set({ popup = { drawing = false } }) end)
+  end
+end
 
-sbar.add("item", {
-  position = "popup." .. media_cover.name,
-  icon = { string = icons.media.back },
-  label = { drawing = false },
-  click_script = "nowplaying-cli previous",
-})
-sbar.add("item", {
-  position = "popup." .. media_cover.name,
-  icon = { string = icons.media.play_pause },
-  label = { drawing = false },
-  click_script = "nowplaying-cli togglePlayPause",
-})
-sbar.add("item", {
-  position = "popup." .. media_cover.name,
-  icon = { string = icons.media.forward },
-  label = { drawing = false },
-  click_script = "nowplaying-cli next",
-})
+for _, btn in ipairs({
+  { icons.media.back, "prev" },
+  { icons.media.play_pause, "toggle" },
+  { icons.media.forward, "next" },
+}) do
+  local b = sbar.add("item", {
+    position = "popup." .. media.name,
+    icon = { string = btn[1], padding_left = 12, padding_right = 12, font = { size = 15.0 } },
+    label = { drawing = false },
+  })
+  b:subscribe("mouse.clicked", control(btn[2]))
+end
 
-local interrupt = 0
-local function animate_detail(detail)
-  if (not detail) then interrupt = interrupt - 1 end
-  if interrupt > 0 and (not detail) then return end
-
-  sbar.animate("tanh", 30, function()
-    media_artist:set({ label = { width = detail and "dynamic" or 0 } })
-    media_title:set({ label = { width = detail and "dynamic" or 0 } })
+local function refresh()
+  sbar.exec(NOW, function(out)
+    local app, state, artist, title = tostring(out):match("^([^|]*)|([^|]*)|([^|]*)|([^\n]*)")
+    if app and state == "playing" then
+      local text = (artist ~= "" and (artist .. " · ") or "") .. title
+      media:set({ drawing = true, label = { string = text }, icon = { color = APP_COLOR[app] or colors.green } })
+    else
+      media:set({ drawing = false, popup = { drawing = false } })
+    end
   end)
 end
 
-media_cover:subscribe("media_change", function(env)
-  if whitelist[env.INFO.app] then
-    local drawing = (env.INFO.state == "playing")
-    media_artist:set({ drawing = drawing, label = env.INFO.artist, })
-    media_title:set({ drawing = drawing, label = env.INFO.title, })
-    media_cover:set({ drawing = drawing })
-
-    if drawing then
-      animate_detail(true)
-      interrupt = interrupt + 1
-      sbar.delay(5, animate_detail)
-    else
-      media_cover:set({ popup = { drawing = false } })
-    end
-  end
-end)
-
-media_cover:subscribe("mouse.entered", function(env)
-  interrupt = interrupt + 1
-  animate_detail(true)
-end)
-
-media_cover:subscribe("mouse.exited", function(env)
-  animate_detail(false)
-end)
-
-media_cover:subscribe("mouse.clicked", function(env)
-  media_cover:set({ popup = { drawing = "toggle" }})
-end)
-
-media_title:subscribe("mouse.exited.global", function(env)
-  media_cover:set({ popup = { drawing = false }})
-end)
+media:subscribe({ "routine", "forced", "system_woke" }, refresh)
+media:subscribe("mouse.clicked", function() media:set({ popup = { drawing = "toggle" } }) end)
+media:subscribe("mouse.exited.global", function() media:set({ popup = { drawing = false } }) end)

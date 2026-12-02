@@ -75,7 +75,9 @@ The **overlay** is a see-through picture-in-picture player that floats above eve
 
 One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starship, yazi, qutebrowser, sketchybar, Hammerspoon, borders), plus a Japanese touch.
 
-- **Top bar** (sketchybar): transparent "floating islands" — Apple menu, workspaces (kanji 一 … 九, focused one in purple), current app, and one pill per widget. Clock shows the date in Japanese: 12月2日 (水).
+- **Top bar** (sketchybar): transparent "floating islands" — Apple menu, workspaces (kanji 一 … 九, focused one in purple), current app, and one pill per widget. Widget labels are in English; the clock shows the date in Japanese: 12月2日 (水).
+- **Mode pill**: a pink `RESIZE` (or purple `SERVICE`) pill appears next to the app name while AeroSpace is in that mode, with the keys to use.
+- **Now playing**: a pill with artist · title while Spotify, Apple Music or `spotify_player` is playing (`bin/now-playing`); click for ⏮ ⏯ ⏭. The first time, macOS asks to let sketchybar control Spotify/Music — click OK.
 - **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
 - **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
 - **Wallpaper**: `wallpaper/make-wallpaper.py` draws it (Mt Fuji, synthwave sun, 静かな夜) at any size: `wallpaper/make-wallpaper.py 3456 2234`.

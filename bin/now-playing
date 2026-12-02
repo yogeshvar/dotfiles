@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#
+# now-playing — what's playing right now, for the sketchybar "now playing" pill.
+#
+#   now-playing                 print  app|state|artist|title   (nothing if no player is open)
+#   now-playing toggle|next|prev   control whichever player answered
+#
+# Sources, in order: Spotify.app, Apple Music, spotify_player (terminal client).
+# Apps are only asked if they're already running, so this never launches one.
+# (sketchybar's own media_change event relies on a private macOS API that recent
+# macOS versions block, so the pill polls this script instead.)
+
+set -uo pipefail
+export PATH="/opt/homebrew/bin:/usr/bin:/bin"
+
+apple_app() {   # Spotify or Music: print app|state|artist|title
+  local app="$1"
+  pgrep -xq "$app" || return 1
+  osascript 2>/dev/null <<EOF
+if application "$app" is running then
+  tell application "$app"
+    set s to (player state as text)
+    if s is "stopped" then return ""
+    return "$app|" & s & "|" & (artist of current track) & "|" & (name of current track)
+  end tell
+end if
+EOF
+}
+
+terminal_spotify() {   # spotify_player: print spotify_player|state|artist|title
+  pgrep -xq spotify_player || return 1
+  /usr/bin/timeout 3 spotify_player get key playback 2>/dev/null | /usr/bin/python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+item = (d or {}).get("item") or {}
+if not item:
+    sys.exit(1)
+artists = ", ".join(a.get("name", "") for a in item.get("artists", []))
+state = "playing" if d.get("is_playing") else "paused"
+print("spotify_player|%s|%s|%s" % (state, artists.replace("|", "/"), item.get("name", "").replace("|", "/")))
+'
+}
+
+current() {
+  local line
+  for src in "apple_app Spotify" "apple_app Music" "terminal_spotify"; do
+    line="$($src)" && [[ -n "$line" ]] && { echo "$line"; return 0; }
+  done
+  return 1
+}
+
+control() {   # toggle | next | prev
+  local line app
+  line="$(current)" || exit 0
+  app="${line%%|*}"
+  case "$app" in
+    Spotify|Music)
+      case "$1" in
+        toggle) osascript -e "tell application \"$app\" to playpause" ;;
+        next)   osascript -e "tell application \"$app\" to next track" ;;
+        prev)   osascript -e "tell application \"$app\" to previous track" ;;
+      esac ;;
+    spotify_player)
+      case "$1" in
+        toggle) /usr/bin/timeout 3 spotify_player playback play-pause ;;
+        next)   /usr/bin/timeout 3 spotify_player playback next ;;
+        prev)   /usr/bin/timeout 3 spotify_player playback previous ;;
+      esac ;;
+  esac >/dev/null 2>&1
+}
+
+case "${1:-}" in
+  "")                  current || true ;;
+  toggle|next|prev)    control "$1" ;;
+  *) echo "usage: now-playing [toggle|next|prev]" >&2; exit 2 ;;
+esac
