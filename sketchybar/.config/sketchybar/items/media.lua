@@ -72,5 +72,6 @@ local function refresh()
 end
 
 media:subscribe({ "routine", "forced", "system_woke" }, refresh)
+require("helpers.power").adapt(media, 5, 20)       -- every 5s plugged in, 20s on battery
 media:subscribe("mouse.clicked", function() media:set({ popup = { drawing = "toggle" } }) end)
 media:subscribe("mouse.exited.global", function() media:set({ popup = { drawing = false } }) end)

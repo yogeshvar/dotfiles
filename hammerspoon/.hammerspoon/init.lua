@@ -94,6 +94,7 @@ hs.hotkey.bind({ "ctrl", "alt" }, "/", toggleKeysOverlay)
 
 -- Twitch picker (ctrl+alt+t) and see-through overlay: see twitch.lua
 twitch = require("twitch")
+power = require("power")   -- battery-saving automations (power.lua)
 
 -- Keep keys.json fresh: rebuild whenever one of the configs changes.
 local watched = {

@@ -7,7 +7,7 @@
 #   tw -p <channel>    see-through overlay on top of everything (Hammerspoon; -f fullscreen mpv)
 #   tw -i <channel>    play in IINA instead of mpv
 #   tw -c <channel>    also open the chat pop-out in qutebrowser
-#   tw -q 720p ...     pick a quality (default: best)
+#   tw -q 720p ...     pick a quality (default: best; 480p on battery)
 #   tw url <ch> [q]    print the stream URL (used by the overlay)
 #   tw ls              list favourites with live status (tab separated, for scripts)
 #   tw add <channel>   add to favourites        tw rm <channel>   remove
@@ -15,12 +15,16 @@
 #
 # Favourites: ~/.config/tw/channels (one channel per line, # comments ok).
 # Defaults:   TW_PLAYER=mpv|iina  TW_QUALITY=best  TW_MODE=normal|pip|fs
+# On battery (unless you pass -q or set TW_QUALITY): 480p and mpv's lighter
+# "battery" profile from mpv.conf. TW_BATTERY_QUALITY changes the 480p.
 
 set -uo pipefail
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 
 FAVS="${TW_FAVS:-$HOME/.config/tw/channels}"
 quality="${TW_QUALITY:-best}"
+quality_chosen=$([[ -n "${TW_QUALITY:-}" ]] && echo 1 || echo 0)
+on_battery() { pmset -g batt 2>/dev/null | head -1 | grep -q "Battery Power"; }
 player="${TW_PLAYER:-mpv}"
 mode="${TW_MODE:-normal}"
 chat=0
@@ -76,12 +80,13 @@ play() {
     exec iina --no-stdin ${args[@]+"${args[@]}"} --mpv-force-media-title="twitch.tv/$ch" "$url"
   fi
   local opts="--force-window=immediate --keep-open=no"
+  [[ $battery == 1 ]] && opts+=" --profile=battery"
   case "$mode" in
     pip) opts+=" --ontop --no-border --autofit=33% --geometry=-24-48" ;;
     fs)  opts+=" --fullscreen --ontop" ;;
   esac
   mkdir -p "$HOME/.cache/tw" && echo "$ch" > "$HOME/.cache/tw/current"   # for the overlay's swap key
-  echo "▶  twitch.tv/$ch  ($quality, $mode)"
+  echo "▶  twitch.tv/$ch  ($quality, $mode$([[ $battery == 1 ]] && echo ", battery"))"
   exec streamlink --twitch-low-latency --player=mpv --title "$title" --player-args "$opts" "twitch.tv/$ch" "$quality"
 }
 
@@ -102,7 +107,7 @@ while [[ "${1:-}" == -* ]]; do
     -i|--iina) player=iina ;;
     -m|--mpv)  player=mpv ;;
     -c|--chat) chat=1 ;;
-    -q)        quality="$2"; shift ;;
+    -q)        quality="$2"; quality_chosen=1; shift ;;
     -h|--help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "tw: unknown option $1" >&2; exit 2 ;;
   esac
@@ -128,6 +133,11 @@ case "${1:-}" in
   *) target="$1" ;;
 esac
 
+battery=0
+if on_battery; then
+  battery=1
+  [[ $quality_chosen == 0 ]] && quality="${TW_BATTERY_QUALITY:-480p}"
+fi
 quality="$(expand_quality "$quality")"
 
 # accept full URLs: twitch.tv/name, https://www.twitch.tv/name/...

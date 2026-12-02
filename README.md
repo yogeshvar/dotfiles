@@ -78,7 +78,7 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - **Top bar** (sketchybar): transparent "floating islands" — Apple menu, workspaces (kanji 一 … 九, focused one in purple), current app, and one pill per widget. Right side is kept minimal (AdGuard, Wi-Fi icon, volume, battery, clock; no CPU or network speed). Labels and the date are in English.
 - **Mode pill**: a pink `RESIZE` (or purple `SERVICE`) pill appears next to the app name while AeroSpace is in that mode, with the keys to use.
 - **Now playing**: a pill with artist · title while Apple Music is playing (`bin/now-playing`); click for ⏮ ⏯ ⏭. The first time, macOS asks to let sketchybar control Music — click OK.
-- **AdGuard**: AdGuard's icon with a dot — green when blocking, red when paused, grey when AdGuard is closed. Checked every 10s with a live DNS lookup of an ad domain (the real effect, not just the app's switch); click opens AdGuard.
+- **AdGuard**: AdGuard's icon with a dot — green when blocking, red when paused, grey when AdGuard is closed. Checked every 10s (60s on battery) with a live DNS lookup of an ad domain (the real effect, not just the app's switch); click opens AdGuard.
 - **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
 - **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
 - **Wallpaper**: `wallpaper/make-wallpaper.py` draws it (Mt Fuji, synthwave sun, 静かな夜) at any size: `wallpaper/make-wallpaper.py 3456 2234`.
@@ -99,6 +99,13 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - `sudo power low on|off` · `power awake 90` (stay awake 90 min)
 
 The battery pill turns yellow while low power mode is on; click it for time left, health and the top energy app.
+
+Automatic, on battery (`hammerspoon/.hammerspoon/power.lua`, `sketchybar/.../helpers/power.lua`):
+
+- **Twitch goes light**: `tw` picks 480p and mpv's lighter `battery` profile (`mpv.conf`); the overlay uses 480p. `-q` or `TW_QUALITY` still win.
+- **Bar polls less**: AdGuard every 60s instead of 10s, now playing every 20s instead of 5s.
+- **Energy hog alert**: an app above 50% CPU for 3 minutes gets a notification with a Quit button (at most once per 30 min per app). Set Hammerspoon's notifications to *Alerts* if you want the button to stay on screen.
+- **Sleep / lock**: closing the lid, sleeping or locking the screen stops any Twitch stream (overlay, mpv, streamlink). Sleep also turns Bluetooth off if nothing is connected, and back on at wake (needs `blueutil` and Bluetooth access for Hammerspoon).
 
 ## Why AeroSpace, not yabai
 

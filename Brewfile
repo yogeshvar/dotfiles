@@ -2,6 +2,7 @@ tap "felixkratz/formulae", "https://github.com/FelixKratz/homebrew-formulae", tr
 tap "hashicorp/tap"
 tap "nikitabobko/tap"
 # Resource monitor. C++ version and continuation of bashtop and bpytop
+brew "blueutil"   # Bluetooth on/off from scripts (Hammerspoon power.lua)
 brew "btop"
 # Container runtimes on MacOS (and Linux) with minimal setup
 brew "colima"

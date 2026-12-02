@@ -21,6 +21,7 @@ local TW = HOME .. "/dotfiles/bin/tw"
 local PIP_HTML = HOME .. "/.hammerspoon/pip.html"
 local CURRENT = HOME .. "/.cache/tw/current"   -- written by `tw` when mpv starts
 local PIP_QUALITY = "720p60,720p30,720p,best"
+local PIP_QUALITY_BATTERY = "480p60,480p30,480p,best"   -- lighter stream when unplugged
 
 local M = {}
 
@@ -90,7 +91,8 @@ local function showInfo()
 end
 
 local function streamUrl(channel, callback)
-  tw({ "url", channel, PIP_QUALITY }, function(code, out)
+  local q = hs.battery.powerSource() == "Battery Power" and PIP_QUALITY_BATTERY or PIP_QUALITY
+  tw({ "url", channel, q }, function(code, out)
     local url = (out or ""):match("(https?://%S+)")
     callback(code == 0 and url or nil)
   end)

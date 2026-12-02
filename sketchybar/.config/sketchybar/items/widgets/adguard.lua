@@ -56,3 +56,4 @@ local function refresh()
 end
 
 adguard:subscribe({ "routine", "forced", "system_woke" }, refresh)
+require("helpers.power").adapt(adguard, 10, 60)   -- every 10s plugged in, 60s on battery

@@ -55,6 +55,19 @@
    "default": true
   },
   {
+   "id": "brew:blueutil",
+   "group": "CLI tools",
+   "label": "blueutil",
+   "kind": "brew",
+   "name": "blueutil",
+   "desc": "Bluetooth on/off from scripts (Hammerspoon turns it off during sleep when nothing is connected)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "brew:btop",
    "group": "CLI tools",
    "label": "btop",
@@ -1462,6 +1475,7 @@
   "Restore ~/.ssh, ~/.aws, ~/.pgpass and ~/.zshrc.local from your encrypted backup",
   "Run: gh auth login   (and: vercel login)",
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
+  "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
   "Hermes: run `hermes setup` to pick a model provider and add your API key",
   "Terminal apps: `atuin import auto`, `gcalcli init`, `spotify_player authenticate`, `aerc` (account wizard)",
