@@ -499,6 +499,45 @@
    "default": true
   },
   {
+   "id": "brew:starship",
+   "group": "CLI tools",
+   "label": "starship",
+   "kind": "brew",
+   "name": "starship",
+   "desc": "Shell prompt (replaces powerlevel10k)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:tag",
+   "group": "CLI tools",
+   "label": "tag",
+   "kind": "brew",
+   "name": "tag",
+   "desc": "Finder tags from the terminal (used by yazi)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:tree-sitter-cli",
+   "group": "CLI tools",
+   "label": "tree-sitter-cli",
+   "kind": "brew",
+   "name": "tree-sitter-cli",
+   "desc": "Builds nvim syntax parsers (nvim-treesitter)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "brew:yazi",
    "group": "CLI tools",
    "label": "yazi",
@@ -688,6 +727,19 @@
    "kind": "cask",
    "name": "iina",
    "desc": "Video player",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:hammerspoon",
+   "group": "Apps",
+   "label": "hammerspoon",
+   "kind": "cask",
+   "name": "hammerspoon",
+   "desc": "Keyboard cheat sheet (ctrl+alt+/) and Twitch picker/overlay (ctrl+alt+t)",
    "requires": [
     "homebrew"
    ],
@@ -1017,6 +1069,17 @@
    "default": true
   },
   {
+   "id": "stow:hammerspoon",
+   "group": "Dotfiles",
+   "label": "hammerspoon",
+   "kind": "stow",
+   "name": "hammerspoon",
+   "desc": "Hammerspoon config: cheat sheet, Twitch picker and overlay. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "stow:mpv",
    "group": "Dotfiles",
    "label": "mpv",
@@ -1122,6 +1185,17 @@
    "kind": "stow",
    "name": "atuin",
    "desc": "atuin shell-history config. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:starship",
+   "group": "Dotfiles",
+   "label": "starship",
+   "kind": "stow",
+   "name": "starship",
+   "desc": "starship prompt config. Existing files are backed up first.",
    "requires": [],
    "interactive": false,
    "default": true
