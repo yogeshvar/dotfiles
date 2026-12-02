@@ -78,17 +78,27 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - **Top bar** (sketchybar): transparent "floating islands" — Apple menu, workspaces (kanji 一 … 九, focused one in purple), current app, and one pill per widget. Right side is kept minimal (AdGuard, Wi-Fi icon, volume, battery, clock; no CPU or network speed). Labels and the date are in English.
 - **Mode pill**: a pink `RESIZE` (or purple `SERVICE`) pill appears next to the app name while AeroSpace is in that mode, with the keys to use.
 - **Now playing**: a pill with artist · title while Apple Music is playing (`bin/now-playing`); click for ⏮ ⏯ ⏭. The first time, macOS asks to let sketchybar control Music — click OK.
-- **AdGuard**: AdGuard's icon with a dot — green when blocking, red when paused, grey when AdGuard is closed. Checked every 10s with a live DNS lookup of an ad domain. It checks the real effect — whether an ad domain is blocked — every 30s; click opens AdGuard.
+- **AdGuard**: AdGuard's icon with a dot — green when blocking, red when paused, grey when AdGuard is closed. Checked every 10s with a live DNS lookup of an ad domain (the real effect, not just the app's switch); click opens AdGuard.
 - **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
 - **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
 - **Wallpaper**: `wallpaper/make-wallpaper.py` draws it (Mt Fuji, synthwave sun, 静かな夜) at any size: `wallpaper/make-wallpaper.py 3456 2234`.
 - **macOS**: purple accent and highlight colour, and a Dracula mouse pointer (purple outline) — `macos/defaults.sh`.
-- **Live wallpaper**: `wallpaper/make-live-wallpaper.py` renders a 12s seamless loop of the Fuji scene (twinkling stars, drifting sun stripes, shimmering water, a shooting star) to `~/Pictures/wallpapers/dracula-quiet-night-live.mp4`; drag it into Wallspace.
 - **kitty tabs**: kanji numbers and rounded tabs, like tmux.
 - **nvim**: Fuji + 静かな夜 start screen (alpha-nvim) with f/r/g/e/c/q shortcuts.
 - **fastfetch**: Dracula system card with a Fuji logo cropped from the wallpaper.
-- **`rice`**: one command for a screenshot layout on workspace 九 — fastfetch, btop, nvim and a growing bonsai (cbonsai). `rice close` tears it down.
 - **Animations**: the workspace highlight eases between kanji; the mode and now-playing pills slide in and out.
+
+## Battery
+
+`power` wraps macOS's own `pmset`:
+
+- `power` — charge, health (max capacity · cycles), low power mode, the sleep settings, and anything keeping the Mac awake
+- `power hogs` — top 10 apps by energy impact right now
+- `power drain` — battery lost during each recent sleep (under 1%/hour is normal)
+- `sudo power apply` — battery-life profile: low power mode and no Power Nap on battery, sleep after 5 min idle; on the charger everything stays normal. TCP keep-alive stays on so Find My works.
+- `sudo power low on|off` · `power awake 90` (stay awake 90 min)
+
+The battery pill turns yellow while low power mode is on; click it for time left, health and the top energy app.
 
 ## Why AeroSpace, not yabai
 

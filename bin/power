@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+#
+# power — battery life helper around macOS's own pmset.
+#
+#   power              status: charge, health, low power mode, settings, what blocks sleep
+#   power hogs         top 10 apps by energy impact right now
+#   power drain        battery lost during each recent sleep (is sleep wasting battery?)
+#   sudo power apply   write the battery-life profile below (once per Mac)
+#   sudo power low on|off   low power mode on battery
+#   power awake [min]  keep the Mac awake for N minutes (default 60), e.g. a long download
+#
+# Battery-life profile (battery / charger):
+#   lowpowermode 1 / 0     slower CPU peaks, much longer battery
+#   powernap     0 / 1     no maintenance wake-ups on battery (mail, backups wait for the charger)
+#   displaysleep 2 / 10    minutes
+#   sleep        5 / 10    minutes of idle before the Mac sleeps
+#   standby 1, hibernatemode 3, tcpkeepalive 1 (Find My keeps working) — Apple Silicon defaults
+
+set -u
+P=$'\033[35m'; K=$'\033[38;2;189;147;249m'; G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; D=$'\033[2m'; N=$'\033[0m'
+
+need_root() {
+  if [[ $EUID -ne 0 ]]; then
+    echo "${R}needs admin rights:${N} run  sudo power $*" >&2
+    exit 1
+  fi
+}
+
+row() { printf "  ${K}%-14s${N} %s\n" "$1" "$2"; }
+
+status() {
+  local batt pct state left src lpm health cycles
+  batt=$(pmset -g batt)
+  src=$(head -1 <<<"$batt" | sed -E "s/.*'(.*)'.*/\1/")
+  pct=$(grep -oE '[0-9]+%' <<<"$batt" | head -1)
+  state=$(grep -oE '(dis)?charging|charged|finishing charge|AC attached; not charging' <<<"$batt" | head -1)
+  left=$(grep -oE '[0-9]+:[0-9]+ remaining' <<<"$batt" | head -1)
+  lpm=$(pmset -g | awk '/lowpowermode/{print $2}')
+  health=$(system_profiler SPPowerDataType 2>/dev/null | awk -F': ' '
+    /Maximum Capacity/{m=$2} /Cycle Count/{c=$2} END { if (m) printf "%s of new · %s cycles", m, c }')
+
+  echo "${P}power${N}"
+  row "source" "$src"
+  row "charge" "$pct ${D}${state}${left:+ · $left}${N}"
+  row "health" "${health:-?}"
+  if [[ "$lpm" == 1 ]]; then row "low power" "${Y}on${N}"; else row "low power" "off"; fi
+
+  echo; echo "${P}settings${N} ${D}(battery / charger)${N}"
+  local custom; custom=$(pmset -g custom)
+  for k in lowpowermode powernap displaysleep sleep standby hibernatemode tcpkeepalive; do
+    local b c
+    b=$(awk -v k="$k" '/^Battery Power/{s=1} /^AC Power/{s=0} s && $1==k {print $2}' <<<"$custom")
+    c=$(awk -v k="$k" '/^AC Power/{s=1} /^Battery Power/{s=0} s && $1==k {print $2}' <<<"$custom")
+    row "$k" "${b:--} / ${c:--}"
+  done
+
+  echo; echo "${P}keeping the Mac awake${N}"
+  local blockers
+  blockers=$(pmset -g assertions | awk '/^Listed by owning process/{s=1;next} /^No kernel|^Kernel/{s=0} s && /pid [0-9]+\(/' |
+    grep -E 'PreventUserIdleSystemSleep|PreventSystemSleep|PreventUserIdleDisplaySleep|NoDisplaySleep|NoIdleSleep' |
+    grep -v 'Prevent sleep while display is on' |
+    sed -E 's/^ *pid [0-9]+\(([^)]*)\).*named: "([^"]*)".*/\1 — \2/' | sort -u)
+  if [[ -n "$blockers" ]]; then sed "s/^/  /" <<<"$blockers"; else echo "  ${G}nothing${N}"; fi
+}
+
+hogs() {
+  echo "${P}energy impact${N} ${D}(sampled over 3s)${N}"
+  /usr/bin/top -l 2 -s 3 -o power -n 10 -stats power,cpu,command |
+    awk 'f && NF && $3 != "top" {printf "  %6s  %5s%%  %s\n", $1, $2, substr($0, index($0,$3))} /^POWER/{n++; if (n==2) f=1}'
+}
+
+drain() {
+  pmset -g log | /usr/bin/python3 -c '
+import re, sys
+from datetime import datetime
+pat = re.compile(r"^(\S+ \S+) \S+ (Sleep|Wake)\s{2,}(.*)$")
+start = None
+rows = []
+for line in sys.stdin:
+    m = pat.match(line)
+    if not m:
+        continue
+    when, kind, rest = m.groups()
+    ch = re.search(r"Using (?:Batt|BATT|AC) ?\(Charge: ?(\d+)%\)", rest)
+    batt = "Using Batt" in rest or "Using BATT" in rest
+    if kind == "Sleep" and "Maintenance Sleep" not in rest and start is None and ch and batt:
+        start = (datetime.strptime(when, "%Y-%m-%d %H:%M:%S"), int(ch.group(1)))
+    elif kind == "Wake" and start is not None:
+        if ch and batt:
+            end = datetime.strptime(when, "%Y-%m-%d %H:%M:%S")
+            hrs = (end - start[0]).total_seconds() / 3600
+            if hrs >= 0.25:
+                rows.append((start[0], hrs, start[1], int(ch.group(1))))
+        start = None
+if not rows:
+    print("  no battery sleeps of 15+ minutes in the log yet"); sys.exit()
+print("  \033[38;2;189;147;249m%-17s %7s %12s %8s\033[0m" % ("slept at", "hours", "charge", "per hour"))
+for t, h, a, b in rows[-12:]:
+    lost = a - b
+    rate = lost / h
+    col = "\033[32m" if rate < 1 else ("\033[33m" if rate < 3 else "\033[31m")
+    print("  %-17s %7.1f %5d%% → %d%% %s%7.1f%%\033[0m" % (t.strftime("%a %d %b %H:%M"), h, a, b, col, rate))
+print("\n  \033[2munder 1%/hour is normal; more means something keeps waking the Mac (see: power)\033[0m")
+'
+}
+
+apply_profile() {
+  need_root apply
+  pmset -b lowpowermode 1 powernap 0 displaysleep 2 sleep 5 standby 1 hibernatemode 3 tcpkeepalive 1
+  pmset -c lowpowermode 0 powernap 1 displaysleep 10 sleep 10 standby 1 hibernatemode 3 tcpkeepalive 1
+  echo "${G}battery-life profile applied${N}"; echo
+  status
+}
+
+case "${1:-status}" in
+  status|"") status ;;
+  hogs|top)  hogs ;;
+  drain)     drain ;;
+  apply)     apply_profile ;;
+  low)
+    need_root low "${2:-on}"
+    case "${2:-on}" in
+      on)  pmset -b lowpowermode 1 && echo "low power mode on battery: ${Y}on${N}" ;;
+      off) pmset -b lowpowermode 0 && echo "low power mode on battery: off" ;;
+      *)   echo "usage: sudo power low on|off" >&2; exit 1 ;;
+    esac ;;
+  awake)
+    min="${2:-60}"
+    echo "staying awake for $min min (ctrl-c to stop)"
+    exec caffeinate -dis -t $((min * 60)) ;;
+  -h|--help|help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "unknown command: $1  (try: power help)" >&2; exit 1 ;;
+esac

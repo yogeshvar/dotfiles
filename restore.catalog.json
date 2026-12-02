@@ -125,7 +125,7 @@
    "label": "cbonsai",
    "kind": "brew",
    "name": "cbonsai",
-   "desc": "Animated bonsai tree (used by the `rice` screenshot layout)",
+   "desc": "Animated bonsai tree in the terminal (cbonsai --live)",
    "requires": [
     "homebrew"
    ],
@@ -870,12 +870,12 @@
    "label": "wallspace",
    "kind": "cask",
    "name": "wallspace",
-   "desc": "Live wallpapers",
+   "desc": "Live wallpapers (off by default: video wallpapers cost battery)",
    "requires": [
     "homebrew"
    ],
    "interactive": false,
-   "default": true
+   "default": false
   },
   {
    "id": "cask:font-hack-nerd-font",
@@ -1443,6 +1443,18 @@
    "check": "test \"$(defaults read -g KeyRepeat 2>/dev/null)\" = 2",
    "requires": [],
    "interactive": false,
+   "default": true
+  },
+  {
+   "id": "power-profile",
+   "group": "macOS",
+   "label": "Battery-life power profile",
+   "kind": "shell",
+   "desc": "pmset: low power mode + no Power Nap on battery, sleep after 5 min idle (asks for your password)",
+   "cmd": "sudo ~/dotfiles/bin/power apply",
+   "check": "pmset -g custom | awk '/^Battery Power/{s=1} /^AC Power/{s=0} s && $1==\"powernap\" {print $2}' | grep -qx 0",
+   "requires": [],
+   "interactive": true,
    "default": true
   }
  ],

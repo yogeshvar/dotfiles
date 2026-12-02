@@ -15,23 +15,24 @@ local battery = sbar.add("item", "widgets.battery", {
   popup = { align = "center" }
 })
 
-local remaining_time = sbar.add("item", {
-  position = "popup." .. battery.name,
-  icon = {
-    string = "Time remaining:",
-    width = 100,
-    align = "left"
-  },
-  label = {
-    string = "??:??h",
-    width = 100,
-    align = "right"
-  },
-})
+local function popup_row(title, value)
+  return sbar.add("item", {
+    position = "popup." .. battery.name,
+    icon = { string = title, width = 110, align = "left" },
+    label = { string = value, width = 150, align = "right" },
+  })
+end
+
+local remaining_time = popup_row("Time remaining:", "??:??h")
+local health_row = popup_row("Health:", "…")
+local top_row = popup_row("Top app:", "…")
 
 
-battery:subscribe({"routine", "power_source_change", "system_woke"}, function()
-  sbar.exec("pmset -g batt", function(batt_info)
+-- pmset -g batt, plus "lowpowermode N" from pmset -g, in one call
+local STATUS = "pmset -g batt; pmset -g | grep lowpowermode"
+
+battery:subscribe({"routine", "power_source_change", "system_woke", "forced"}, function()
+  sbar.exec(STATUS, function(batt_info)
     local icon = "!"
     local label = "?"
 
@@ -62,6 +63,11 @@ battery:subscribe({"routine", "power_source_change", "system_woke"}, function()
       end
     end
 
+    -- yellow while low power mode is on (unless the level is already orange/red)
+    if batt_info:find("lowpowermode%s+1") and color == colors.green then
+      color = colors.yellow
+    end
+
     local lead = ""
     if found and charge < 10 then
       lead = "0"
@@ -86,6 +92,13 @@ battery:subscribe("mouse.clicked", function(env)
       local found, _, remaining = batt_info:find(" (%d+:%d+) remaining")
       local label = found and remaining .. "h" or "No estimate"
       remaining_time:set( { label = label })
+    end)
+    sbar.exec("system_profiler SPPowerDataType | awk -F': ' '/Maximum Capacity/{m=$2} /Cycle Count/{c=$2} END{print m \" · \" c \" cycles\"}'", function(out)
+      health_row:set({ label = (out:gsub("%s+$", "")) })
+    end)
+    sbar.exec("/usr/bin/top -l 2 -s 1 -o power -n 3 -stats command,power | awk '/^COMMAND/{n++; next} n==2 && NF && $1 != \"top\" {print; exit}'", function(out)
+      local name = out:gsub("%s+[%d%.]+%s*$", ""):gsub("^%s+", "")
+      top_row:set({ label = name ~= "" and name or "—" })
     end)
   end
 end)

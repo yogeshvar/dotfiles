@@ -96,4 +96,5 @@ cat <<'MSG'
 Done. Still manual:
   • Log out and back in for key-repeat to take full effect.
   • If "Reduce motion" was skipped: System Settings → Accessibility → Display.
+  • Battery-life power profile (pmset): sudo ~/dotfiles/bin/power apply
 MSG
