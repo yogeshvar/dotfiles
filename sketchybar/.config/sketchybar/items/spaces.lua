@@ -16,11 +16,14 @@ local brackets = {}
 
 -- The focused workspace gets a purple kanji on a lighter tile inside the island.
 local function set_selected(i, selected)
-  spaces[i]:set({
-    icon = { highlight = selected },
-    label = { highlight = selected },
-    background = { color = selected and colors.bg2 or colors.transparent },
-  })
+  -- the highlight tile and kanji colour ease over instead of jumping
+  sbar.animate("tanh", 10, function()
+    spaces[i]:set({
+      icon = { highlight = selected },
+      label = { highlight = selected },
+      background = { color = selected and colors.bg2 or colors.transparent },
+    })
+  end)
 end
 
 -- Refresh app icons on every workspace; hide empty ones except the focused one.

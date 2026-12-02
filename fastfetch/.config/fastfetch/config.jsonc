@@ -1,88 +1,47 @@
+// fastfetch — Dracula "quiet night" system card. Logo = a crop of the wallpaper
+// (drawn as a real image in kitty). Regenerate the logo with the wallpaper script.
 {
   "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
   "logo": {
     "type": "kitty-icat",
-    "source": "$HOME/.config/fastfetch/full.jpg",
-    "height": 50,
-    "width": 50,
-    "position": "left",
-    "padding": { "top": 2, "right": 4 }
+    "source": "~/.config/fastfetch/fuji.png",
+    "width": 30,
+    "height": 15,
+    "padding": { "top": 1, "left": 2, "right": 4 }
   },
   "display": {
-    "separator": " "
+    "separator": "  ",
+    "color": { "keys": "38;2;189;147;249", "title": "38;2;255;121;198" },
+    "key": { "width": 12 }
   },
   "modules": [
     "break",
+    { "type": "custom", "format": "\u001b[1;38;2;255;121;198m静かな夜\u001b[0m  \u001b[38;2;98;114;164mquiet night · dracula\u001b[0m" },
+    { "type": "custom", "format": "\u001b[38;2;68;71;90m────────────────────────────────────────\u001b[0m" },
 
-    // ────── Hardware ──────
-    {
-      "type": "custom",
-      "format": "┌─────────────Hardware─────────────┐",
-      "outputColor": "cyan"
-    },
-    { "type": "host", "key": "  Host",        "keyColor": "red" },
-    { "type": "cpu",  "key": "│ ├  CPU",      "keyColor": "red" },
-    { "type": "gpu",  "key": "│ ├󰒆  GPU",      "keyColor": "red" },
-    {
-      "type": "disk",
-      "key": "│ ├  Disk",
-      "folders": "/",
-      "format": "{size-used}/{size-total} ({size-percentage})",
-      "keyColor": "red"
-    },
-    { "type": "swap", "key": "│ ├SW",           "keyColor": "red" },
-    {
-      "type": "display",
-      "key": "│ ├  Display",
-      "keyColor": "red",
-      "format": "MONITOR ({name})"
-    },
-    { "type": "memory", "key": "└ └󰍛  RAM",    "keyColor": "red" },
-    {
-      "type": "custom",
-      "format": "└──────────────────────────────────┘",
-      "outputColor": "cyan"
-    },
+    { "type": "os",       "key": "  os" },
+    { "type": "host",     "key": "󰌢  host" },
+    { "type": "cpu",      "key": "  cpu", "format": "{name} ({cores-physical} cores)" },
+    { "type": "memory",   "key": "󰍛  memory" },
+    { "type": "disk",     "key": "󰋊  disk", "folders": "/", "format": "{size-used} / {size-total}" },
 
-    // ────── Software ──────
-    {
-      "type": "custom",
-      "format": "┌─────────────Software─────────────┐",
-      "outputColor": "cyan"
-    },
-    { "type": "os",        "key": "􀣺  OS",      "keyColor": "green" },
-    { "type": "kernel",    "key": "│ ├  Kernel", "keyColor": "green" },
-    { "type": "packages",  "key": "│ ├󰏖  Brew",   "keyColor": "green" },
-    { "type": "localip",   "key": "│ ├🌐  IP",     "keyColor": "green" },
-    { "type": "shell",     "key": "└ └  Shell",  "keyColor": "green" },
-    { "type": "de",        "key": "  DE",       "keyColor": "blue" },
-    { "type": "lm",        "key": "│ ├  LM",     "keyColor": "blue" },
-    { "type": "wm",        "key": "│ ├  WM",     "keyColor": "blue" },
-    {
-      "type": "command",
-      "key": "│ ├  Window",
-      "keyColor": "blue",
-      "text": "pgrep yabai &> /dev/null && echo yabai || echo Quartz Compositor"
-    },
-    { "type": "terminal",     "key": "│ ├  Term",      "keyColor": "blue" },
-    { "type": "terminalfont", "key": "└ └  Font",      "keyColor": "blue" },
-    {
-      "type": "custom",
-      "format": "└──────────────────────────────────┘",
-      "outputColor": "cyan"
-    },
+    { "type": "custom", "format": "" },
+    { "type": "command",  "key": "  wm", "keyColor": "38;2;255;121;198",
+      "text": "v=$(aerospace --version 2>/dev/null | awk '/server/{print $4}'); echo \"AeroSpace ${v:-}\"" },
+    { "type": "command",  "key": "󰍹  bar", "keyColor": "38;2;255;121;198",
+      "text": "echo \"sketchybar $(sketchybar --version 2>/dev/null | sed 's/sketchybar-v//')\"" },
+    { "type": "command",  "key": "  term", "keyColor": "38;2;255;121;198",
+      "text": "echo \"kitty $(/Applications/kitty.app/Contents/MacOS/kitty --version | awk '{print $2}')\"" },
+    { "type": "command",  "key": "  mux", "keyColor": "38;2;255;121;198", "text": "tmux -V" },
+    { "type": "shell",    "key": "  shell", "keyColor": "38;2;255;121;198" },
+    { "type": "terminalfont", "key": "  font", "keyColor": "38;2;255;121;198" },
+    { "type": "packages", "key": "󰏖  pkgs", "keyColor": "38;2;255;121;198" },
 
-    // ────── Uptime ──────
-    {
-      "type": "custom",
-      "format": "┌──────────────Uptime──────────────┐",
-      "outputColor": "cyan"
-    },
-    { "type": "uptime", "key": "    Uptime", "keyColor": "magenta" },
-    {
-      "type": "custom",
-      "format": "└──────────────────────────────────┘",
-      "outputColor": "cyan"
-    }
+    { "type": "custom", "format": "" },
+    { "type": "uptime",   "key": "󰅐  uptime", "keyColor": "38;2;139;233;253" },
+    { "type": "battery",  "key": "󰁹  battery", "keyColor": "38;2;139;233;253" },
+
+    "break",
+    { "type": "colors", "symbol": "circle", "paddingLeft": 2 }
   ]
 }

@@ -120,6 +120,19 @@
    "default": true
   },
   {
+   "id": "brew:cbonsai",
+   "group": "CLI tools",
+   "label": "cbonsai",
+   "kind": "brew",
+   "name": "cbonsai",
+   "desc": "Animated bonsai tree (used by the `rice` screenshot layout)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "brew:fzf",
    "group": "CLI tools",
    "label": "fzf",

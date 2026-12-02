@@ -1,6 +1,7 @@
 local icons = require("icons")
 local colors = require("colors")
 local settings = require("settings")
+local anim = require("helpers.anim")
 
 -- "Now playing" island for Apple Music.
 -- Polls ~/dotfiles/bin/now-playing (sketchybar's media_change event depends on a
@@ -63,9 +64,9 @@ local function refresh()
     local app, state, artist, title = tostring(out):match("^([^|]*)|([^|]*)|([^|]*)|([^\n]*)")
     if app and state == "playing" then
       local text = (artist ~= "" and (artist .. " · ") or "") .. title
-      media:set({ drawing = true, label = { string = text }, icon = { color = APP_COLOR[app] or colors.pink } })
+      anim.show(media, { label = { string = text }, icon = { color = APP_COLOR[app] or colors.pink } })
     else
-      media:set({ drawing = false, popup = { drawing = false } })
+      anim.hide(media, { popup = { drawing = false } })
     end
   end)
 end

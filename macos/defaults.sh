@@ -80,6 +80,17 @@ killall Dock Finder SystemUIServer 2>/dev/null || true
 defaults write -g AppleAccentColor -int 5
 defaults write -g AppleHighlightColor -string "0.968627 0.831373 1.000000 Purple"
 
+# Dracula mouse pointer: purple outline, dark fill (applies after logging out and in).
+# defaults can't write numbers inside a dict, so round-trip the domain through Python.
+tmp=$(mktemp) && defaults export com.apple.universalaccess "$tmp" && /usr/bin/python3 - "$tmp" <<'PY' && defaults import com.apple.universalaccess "$tmp"; rm -f "$tmp"
+import plistlib, sys
+p = sys.argv[1]; d = plistlib.load(open(p, "rb"))
+d["cursorIsCustomized"] = True
+d["cursorOutline"] = {"red": 0.741, "green": 0.576, "blue": 0.976, "alpha": 1.0}
+d["cursorFill"] = {"red": 0.157, "green": 0.165, "blue": 0.212, "alpha": 1.0}
+plistlib.dump(d, open(p, "wb"))
+PY
+
 cat <<'MSG'
 
 Done. Still manual:

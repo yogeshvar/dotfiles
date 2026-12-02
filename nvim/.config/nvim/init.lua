@@ -81,6 +81,58 @@ require("lazy").setup({
       },
     } },
 
+  -- Start screen: Fuji + 静かな夜 (matches the wallpaper), shown on plain `nvim`
+  { "goolord/alpha-nvim", event = "VimEnter",
+    dependencies = { "nvim-tree/nvim-web-devicons" },
+    config = function()
+      local d = require("alpha.themes.dashboard")
+      local sun = {
+        "               ▄▄▄████▄▄▄               ",
+        "            ▄██████████████▄            ",
+        "          ▄██████████████████▄          ",
+        "          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀          ",
+        "           ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀           ",
+      }
+      local fuji = {
+        "              ▄▄▀▀▀▀▀▀▀▀▄▄              ",
+        "           ▄▄▀  ▀▄▄▀▀▄▄▀  ▀▄▄           ",
+        "        ▄▄▀                  ▀▄▄        ",
+        "    ▄▄▀▀                        ▀▀▄▄    ",
+        "▄▄▀▀                                ▀▀▄▄",
+        "                                        ",
+        "              静 か な 夜               ",
+      }
+      local header, hl = {}, {}
+      for _, l in ipairs(sun) do table.insert(header, l); table.insert(hl, { { "AlphaSun", 0, -1 } }) end
+      for i, l in ipairs(fuji) do
+        table.insert(header, l)
+        table.insert(hl, { { i == #fuji and "AlphaKanji" or "AlphaFuji", 0, -1 } })
+      end
+      d.section.header.val = header
+      d.section.header.opts.hl = hl
+      d.section.buttons.val = {
+        d.button("f", "  Find file", "<cmd>FzfLua files<cr>"),
+        d.button("r", "  Recent", "<cmd>FzfLua oldfiles<cr>"),
+        d.button("g", "  Grep", "<cmd>FzfLua live_grep<cr>"),
+        d.button("e", "  File tree", "<cmd>NvimTreeOpen<cr>"),
+        d.button("c", "  Config", "<cmd>edit $MYVIMRC<cr>"),
+        d.button("q", "  Quit", "<cmd>qa<cr>"),
+      }
+      for _, b in ipairs(d.section.buttons.val) do
+        b.opts.hl, b.opts.hl_shortcut = "AlphaButton", "AlphaShortcut"
+      end
+      d.section.footer.val = "quiet night · dracula"
+      d.section.footer.opts.hl = "AlphaFooter"
+      local set = vim.api.nvim_set_hl
+      set(0, "AlphaSun", { fg = "#ff79c6" })
+      set(0, "AlphaFuji", { fg = "#bd93f9" })
+      set(0, "AlphaKanji", { fg = "#f8f8f2", bold = true })
+      set(0, "AlphaButton", { fg = "#f8f8f2" })
+      set(0, "AlphaShortcut", { fg = "#ff79c6", bold = true })
+      set(0, "AlphaFooter", { fg = "#6272a4", italic = true })
+      require("alpha").setup(d.config)
+    end },
+
   -- ---- VS Code-style extras ------------------------------------------------
   -- Tabs across the top (one per open file), with error counts from the LSP
   { "akinsho/bufferline.nvim", event = "VeryLazy",

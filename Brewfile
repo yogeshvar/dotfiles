@@ -11,6 +11,7 @@ brew "docker"
 brew "docker-buildx"
 # Like neofetch, but much faster because written mostly in C
 brew "fastfetch"
+brew "cbonsai"      # growing bonsai for the `rice` screenshot layout
 # Command-line fuzzy finder written in Go
 brew "fzf"
 # GitHub command-line tool

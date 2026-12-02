@@ -82,7 +82,13 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
 - **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
 - **Wallpaper**: `wallpaper/make-wallpaper.py` draws it (Mt Fuji, synthwave sun, 静かな夜) at any size: `wallpaper/make-wallpaper.py 3456 2234`.
-- **macOS**: purple accent and highlight colour (`macos/defaults.sh`).
+- **macOS**: purple accent and highlight colour, and a Dracula mouse pointer (purple outline) — `macos/defaults.sh`.
+- **Live wallpaper**: `wallpaper/make-live-wallpaper.py` renders a 12s seamless loop of the Fuji scene (twinkling stars, drifting sun stripes, shimmering water, a shooting star) to `~/Pictures/wallpapers/dracula-quiet-night-live.mp4`; drag it into Wallspace.
+- **kitty tabs**: kanji numbers and rounded tabs, like tmux.
+- **nvim**: Fuji + 静かな夜 start screen (alpha-nvim) with f/r/g/e/c/q shortcuts.
+- **fastfetch**: Dracula system card with a Fuji logo cropped from the wallpaper.
+- **`rice`**: one command for a screenshot layout on workspace 九 — fastfetch, btop, nvim and a growing bonsai (cbonsai). `rice close` tears it down.
+- **Animations**: the workspace highlight eases between kanji; the mode and now-playing pills slide in and out.
 
 ## Why AeroSpace, not yabai
 

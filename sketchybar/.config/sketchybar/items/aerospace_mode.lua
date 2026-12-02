@@ -1,5 +1,6 @@
 local colors = require("colors")
 local settings = require("settings")
+local anim = require("helpers.anim")
 
 -- Shows which AeroSpace mode you're in (hidden in "main").
 -- AeroSpace has no mode-changed hook, so the mode bindings in aerospace.toml fire
@@ -34,11 +35,10 @@ local mode = sbar.add("item", "aerospace.mode", {
 local function show(name)
   local m = MODES[name]
   if not m then
-    mode:set({ drawing = false })
+    anim.hide(mode)
     return
   end
-  mode:set({
-    drawing = true,
+  anim.show(mode, {
     icon = { string = m.text },
     label = { string = m.hint },
     background = { color = m.color },
