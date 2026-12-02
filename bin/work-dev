@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# sit-dev <repo> — open (or reattach) a tmux dev session for a repo in ~/Work/SIT.
+# work-dev <repo> — open (or reattach) a tmux dev session for a repo in $WORK_DIR (set it in ~/.zshrc.local).
 #
 # Layout:
 #   ┌─────────────────┬──────────────────┐
@@ -14,10 +14,10 @@
 
 set -euo pipefail
 
-repo="${1:?usage: sit-dev <repo-slug>}"
-root="${SIT_DIR:-$HOME/Work/SIT}/$repo"
-[[ -d "$root" ]] || { echo "sit-dev: no such repo: $root" >&2; exit 1; }
-command -v tmux >/dev/null || { echo "sit-dev: tmux not installed (brew install tmux)" >&2; exit 1; }
+repo="${1:?usage: work-dev <repo-slug>}"
+root="${WORK_DIR:-$HOME/Work/client}/$repo"
+[[ -d "$root" ]] || { echo "work-dev: no such repo: $root" >&2; exit 1; }
+command -v tmux >/dev/null || { echo "work-dev: tmux not installed (brew install tmux)" >&2; exit 1; }
 
 session="${repo//[.:]/-}"     # tmux session names can't contain . or :
 

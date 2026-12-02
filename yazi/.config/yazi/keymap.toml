@@ -67,8 +67,8 @@ desc = "Go to Projects"
 
 [[mgr.prepend_keymap]]
 on   = ["g", "s"]
-run  = "cd ~/Work/SIT"
-desc = "Go to SIT"
+run  = "cd ~/Work/client"
+desc = "Go to client work"
 
 [[mgr.prepend_keymap]]
 on   = ["g", "D"]

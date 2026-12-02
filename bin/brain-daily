@@ -25,9 +25,23 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+def load_conf():
+    """Private settings from ~/.config/second-brain/config (KEY="value" lines; not in git)."""
+    c = {}
+    p = Path.home() / ".config/second-brain/config"
+    if p.exists():
+        for line in p.read_text().splitlines():
+            m = re.match(r'\s*([A-Z_]+)\s*=\s*"?([^"#]*)"?', line)
+            if m:
+                c[m[1]] = os.path.expandvars(os.path.expanduser(m[2].strip()))
+    return c
+
+
+CONF = load_conf()
+
 HOME = Path.home()
 BIN = HOME / "dotfiles/bin"
-FIN = HOME / "Work/Personal/finance"
+FIN = Path(CONF.get("FINANCE_DIR", HOME / "finance"))
 CACHE = HOME / ".cache/brain-daily"
 STATE = CACHE / "state.json"
 RUNS = CACHE / "runs.tsv"

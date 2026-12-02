@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# sit-clone — clone (or update) all Bitbucket Cloud repos into ~/Work/SIT.
+# work-clone — clone (or update) all Bitbucket Cloud repos into $WORK_DIR (set it in ~/.zshrc.local).
 #
 # Auth: reads these from the environment (put them in ~/.zshrc.local):
 #   BITBUCKET_USER       your Atlassian account *email* (username for API tokens)
@@ -14,13 +14,13 @@
 # Set CLONE_PROTOCOL=https to clone over HTTPS with the token instead.
 #
 # Usage:
-#   sit-clone                 # clone/update every repo in the workspace
-#   sit-clone -p SIT          # only repos in Bitbucket project with key "SIT"
-#   sit-clone repo-a repo-b   # only these specific repo slugs
+#   work-clone                 # clone/update every repo in the workspace
+#   work-clone -p KEY          # only repos in the Bitbucket project with that key
+#   work-clone repo-a repo-b   # only these specific repo slugs
 
 set -euo pipefail
 
-SIT_DIR="${SIT_DIR:-$HOME/Work/SIT}"
+WORK_DIR="${WORK_DIR:-$HOME/Work/client}"
 CLONE_PROTOCOL="${CLONE_PROTOCOL:-ssh}"
 API="https://api.bitbucket.org/2.0"
 
@@ -29,10 +29,10 @@ API="https://api.bitbucket.org/2.0"
 : "${BITBUCKET_WORKSPACE:?set BITBUCKET_WORKSPACE in ~/.zshrc.local}"
 # Accept either variable name for the secret.
 token="${BITBUCKET_API_TOKEN:-${BITBUCKET_APP_PASSWORD:-}}"
-[[ -n "$token" ]] || { echo "sit-clone: set BITBUCKET_API_TOKEN in ~/.zshrc.local" >&2; exit 1; }
-command -v jq >/dev/null || { echo "sit-clone: jq is required (brew install jq)" >&2; exit 1; }
+[[ -n "$token" ]] || { echo "work-clone: set BITBUCKET_API_TOKEN in ~/.zshrc.local" >&2; exit 1; }
+command -v jq >/dev/null || { echo "work-clone: jq is required (brew install jq)" >&2; exit 1; }
 
-mkdir -p "$SIT_DIR"
+mkdir -p "$WORK_DIR"
 auth="$BITBUCKET_USER:$token"
 
 # --- args ------------------------------------------------------------------
@@ -40,8 +40,8 @@ project=""
 while getopts ":p:" opt; do
   case "$opt" in
     p) project="$OPTARG" ;;
-    :) echo "sit-clone: -$OPTARG requires a project key" >&2; exit 2 ;;
-    \?) echo "sit-clone: unknown option -$OPTARG" >&2; exit 2 ;;
+    :) echo "work-clone: -$OPTARG requires a project key" >&2; exit 2 ;;
+    \?) echo "work-clone: unknown option -$OPTARG" >&2; exit 2 ;;
   esac
 done
 shift $((OPTIND - 1))
@@ -62,7 +62,7 @@ else
   url="$API/repositories/$BITBUCKET_WORKSPACE?pagelen=100&fields=next,values.slug$filter"
   while [[ -n "$url" && "$url" != "null" ]]; do
     resp="$(curl -sf -u "$auth" "$url")" || {
-      echo "sit-clone: API request failed — check credentials / workspace." >&2; exit 1; }
+      echo "work-clone: API request failed — check credentials / workspace." >&2; exit 1; }
     while IFS= read -r s; do [[ -n "$s" ]] && slugs+=("$s"); done \
       < <(jq -r '.values[].slug' <<<"$resp")
     url="$(jq -r '.next // empty' <<<"$resp")"
@@ -70,7 +70,7 @@ else
 fi
 
 if [[ ${#slugs[@]} -eq 0 ]]; then
-  echo "sit-clone: no repositories matched." >&2; exit 1
+  echo "work-clone: no repositories matched." >&2; exit 1
 fi
 echo "→ ${#slugs[@]} repo(s) to process."
 echo ""
@@ -79,7 +79,7 @@ echo ""
 ok=0
 failed=()
 for slug in "${slugs[@]}"; do
-  dest="$SIT_DIR/$slug"
+  dest="$WORK_DIR/$slug"
   if [[ "$CLONE_PROTOCOL" == "https" ]]; then
     clean_url="https://bitbucket.org/$BITBUCKET_WORKSPACE/$slug.git"
     clone_url="https://$BITBUCKET_USER:$token@bitbucket.org/$BITBUCKET_WORKSPACE/$slug.git"
@@ -103,7 +103,7 @@ for slug in "${slugs[@]}"; do
 done
 
 echo ""
-echo "✓ $ok/${#slugs[@]} repos ready in $SIT_DIR"
+echo "✓ $ok/${#slugs[@]} repos ready in $WORK_DIR"
 if [[ ${#failed[@]} -gt 0 ]]; then
   printf '✗ failed: %s\n' "${failed[@]}" >&2
   exit 1

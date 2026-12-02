@@ -10,7 +10,7 @@ export PATH="/opt/homebrew/bin:$HOME/dotfiles/bin:$PATH"
 list() {
   local W="$HOME/Work"
   for d in "$W"/Projects/* "$W"/Projects/YouTube/* "$W"/Projects/YouTube/series/* \
-           "$W"/SIT/* "$W"/Setup/* "$W"/Personal/* "$W"/Ideas/*; do
+           "${WORK_DIR:-$W/client}"/* "$W"/Setup/* "$W"/Personal/* "$W"/Ideas/*; do
     [[ -d $d && $(basename "$d") != series && $(basename "$d") != YouTube ]] && echo "$d"
   done
   command -v zoxide >/dev/null && zoxide query -l 2>/dev/null | head -40

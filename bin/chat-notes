@@ -15,8 +15,9 @@ after 60 min without changes; if you resume it later its note is rebuilt in plac
 Notes go to <vault>/Chats/YYYY/MM/, a list in each day's daily note (Daily/), and a stub
 per project in Projects/. Only your prompts and the assistant's replies are sent to the
 summarizer (Claude Haiku via `claude -p`, no tools, no MCP, nothing saved); tool output
-and reasoning are dropped and secrets masked first. Sessions under ~/Work/SIT get a
-client-safe summary: high level only, no code, data, names, hosts or IDs.
+and reasoning are dropped and secrets masked first. Sessions in client folders (CLIENT_DIRS
+in ~/.config/second-brain/config) get a client-safe summary: high level only, no code,
+data, names, hosts or IDs.
 """
 import fcntl
 import glob
@@ -29,6 +30,20 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+def load_conf():
+    """Private settings from ~/.config/second-brain/config (KEY="value" lines; not in git)."""
+    c = {}
+    p = Path.home() / ".config/second-brain/config"
+    if p.exists():
+        for line in p.read_text().splitlines():
+            m = re.match(r'\s*([A-Z_]+)\s*=\s*"?([^"#]*)"?', line)
+            if m:
+                c[m[1]] = os.path.expandvars(os.path.expanduser(m[2].strip()))
+    return c
+
+
+CONF = load_conf()
+
 HOME = Path.home()
 VAULT = Path(os.environ.get("VAULT", HOME / "Documents/Obsidian Vault"))
 CACHE = HOME / ".cache/chat-notes"
@@ -36,7 +51,8 @@ STATE = CACHE / "state.json"
 IDLE = 60 * 60                 # a session is "finished" after this long without changes
 BACKFILL_DAYS = 30             # never-seen sessions older than this are ignored
 MAX_CHARS = 60_000             # transcript sent to the summarizer
-SIT = HOME / "Work/SIT"
+CLIENT_DIRS = [Path(d) for d in CONF.get("CLIENT_DIRS", "").split(":") if d]
+CLIENT_LABEL = CONF.get("CLIENT_LABEL", "client")
 CLAUDE = HOME / ".local/bin/claude"
 
 NOISE = ("<command-", "<local-command", "<system-reminder", "Caveat:", "[Request interrupted",
@@ -56,7 +72,7 @@ SECRETS = [
     (re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"), "[email]"),
     (re.compile(r"(?<!\d)(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}(?!\d)"), "[phone]"),
 ]
-CLIENT = [  # extra pass for client (SIT) sessions
+CLIENT = [  # extra pass for client sessions
     (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "[ip]"),
     (re.compile(r"\bhttps?://\S+"), "[url]"),
     (re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:com|gov|org|net|io|us|internal|local|aws|cloud)\b"), "[host]"),
@@ -191,15 +207,16 @@ def project_of(cwd):
         return "home"
     if "Application Support/Claude" in cwd:
         return "claude-desktop"
-    if p == SIT:
-        return "sit"
-    if SIT in p.parents:
-        return "sit-" + p.relative_to(SIT).parts[0].lower()
+    for d in CLIENT_DIRS:
+        if p == d:
+            return CLIENT_LABEL
+        if d in p.parents:
+            return f"{CLIENT_LABEL}-" + p.relative_to(d).parts[0].lower()
     return re.sub(r"[^a-z0-9]+", "-", p.name.lower()).strip("-") or "misc"
 
 
 def is_client(cwd):
-    return bool(cwd) and (Path(cwd) == SIT or SIT in Path(cwd).parents)
+    return bool(cwd) and any(Path(cwd) == d or d in Path(cwd).parents for d in CLIENT_DIRS)
 
 
 # ── summarizing ──────────────────────────────────────────────────────────────
@@ -225,7 +242,7 @@ secrets, tokens, passwords, keys or personal contact details. {extra}
 {chat}
 </chat>"""
 
-CLIENT_RULES = """This is client work for a government agency. Keep it HIGH LEVEL ONLY: no code, \
+CLIENT_RULES = """This is confidential client work. Keep it HIGH LEVEL ONLY: no code, \
 no file or table names, no data values, no people's names, no URLs, hostnames, IPs, \
 account IDs or environment names. Do NOT describe security weaknesses, exposures, \
 missing controls or vulnerabilities, even in general terms; write "security follow-ups \

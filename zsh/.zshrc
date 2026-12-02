@@ -71,7 +71,7 @@ _cached_init() {   # _cached_init <name> <command...>
 
 ### PATH / tools
 path=(
-  $HOME/dotfiles/bin             # personal scripts (sit-dev, sit-clone, val, …)
+  $HOME/dotfiles/bin             # personal scripts (work-dev, work-clone, val, …)
   /opt/homebrew/opt/postgresql@16/bin
   /opt/homebrew/opt/ruby/bin /opt/homebrew/lib/ruby/gems/4.0.0/bin
   $HOME/.opencode/bin
@@ -161,9 +161,7 @@ t() {
   fi
 }
 
-### SIT project dev sessions (tmux layout: claude + web/api + nvim). See bin/sit-dev.
-alias sit-medditour='sit-dev medditour-v2'
-alias sit-arogyanow='sit-dev arogyanow'
+### Work repos: WORK_DIR and per-repo aliases live in ~/.zshrc.local (not in git). See bin/work-dev.
 
 # Machine-local, NEVER-committed overrides (secrets, DB URLs, etc.).
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local

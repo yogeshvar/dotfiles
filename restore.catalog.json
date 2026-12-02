@@ -1504,14 +1504,14 @@
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
   "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
   "Back up ~/.config/vault/git-crypt.key in your password manager (without it Finance/ can't be decrypted on another machine)",
-  "Obsidian vault: clone yogeshvar/obsidian-vault to ~/Documents/Obsidian Vault, then `git-crypt unlock <key>` (key from your password manager) before vault-sync runs",
+  "Obsidian vault: clone your private vault repo to ~/Documents/Obsidian Vault, then `git-crypt unlock <key>` (key from your password manager) before vault-sync runs",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
   "Hermes: run `hermes setup` to pick a model provider and add your API key",
   "Terminal apps: `atuin import auto`, `gcalcli init`, `spotify_player authenticate`, `aerc` (account wizard)",
   "Install App Store / manual apps: Xcode, Amphetamine, WhatsApp, Steam, UTM, DBeaver, Firefox",
   "Sign in to Spotify / Discord / Telegram / Teams",
   "System Settings: grant Accessibility to kitty and Raycast; turn on Reduce Motion (Accessibility -> Display)",
-  "Clone your repos (e.g. ~/Work/Fun, ~/Work/SIT) from GitHub / Bitbucket",
+  "Clone your repos from GitHub / Bitbucket (work repos: `work-clone`, after setting WORK_DIR in ~/.zshrc.local)",
   "Rotate secrets that lived in ~/.zshrc.local (prod DB URL, Bitbucket token)"
  ]
 }

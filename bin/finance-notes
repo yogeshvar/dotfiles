@@ -7,8 +7,8 @@
                                …and about renewals since then (catch-up after the Mac was off)
     finance-notes add 12.50 food lunch with friends     (same as: spend 12.50 food lunch …)
 
-Reads ~/Work/Personal/finance/data/*.csv (made by that repo's tools/build.sh from bank
-statements) plus Finance/Ledger.md — cash and anything else that isn't on a statement.
+Reads <FINANCE_DIR>/data/*.csv (FINANCE_DIR in ~/.config/second-brain/config; the CSVs are
+made by that repo's tools/build.sh from bank statements) plus Finance/Ledger.md — cash and anything else that isn't on a statement.
 Finance/ is encrypted in git (git-crypt); on this Mac it reads normally.
 Runs daily and whenever a statement lands, from launchd (com.user.finance-notes).
 """
@@ -23,9 +23,24 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+def load_conf():
+    """Private settings from ~/.config/second-brain/config (KEY="value" lines; not in git)."""
+    c = {}
+    p = Path.home() / ".config/second-brain/config"
+    if p.exists():
+        for line in p.read_text().splitlines():
+            m = re.match(r'\s*([A-Z_]+)\s*=\s*"?([^"#]*)"?', line)
+            if m:
+                c[m[1]] = os.path.expandvars(os.path.expanduser(m[2].strip()))
+    return c
+
+
+CONF = load_conf()
+
 HOME = Path.home()
+FIN = Path(CONF.get("FINANCE_DIR", HOME / "finance"))
 VAULT = Path(os.environ.get("VAULT", HOME / "Documents/Obsidian Vault"))
-DATA = Path(os.environ.get("FINANCE_DATA", HOME / "Work/Personal/finance/data"))
+DATA = Path(os.environ.get("FINANCE_DATA", FIN / "data"))
 OUT = VAULT / "Finance"
 LEDGER = OUT / "Ledger.md"
 HISTORY = OUT / "networth-history.csv"
@@ -248,7 +263,7 @@ def build(remind=False, since=None):
              *[f"- Renews soon: **{r['name']}** {money(float(r['monthly_cost'] or 0), True)} on {r['next']:%a %d %b}" for r in sorted(soon, key=lambda r: r["next"])],
              "", "## Notes",
              "- [[Budget]] · [[Ledger]] · months: " + " · ".join(f"[[{m}]]" for m in months[-6:]), "",
-             f"Statements last processed {rebuilt}. Drop new bank CSVs into `~/Work/Personal/finance/statements/<bank>/`;"
+             f"Statements last processed {rebuilt}. Drop new bank CSVs into `{str(FIN).replace(str(HOME), '~')}/statements/<bank>/`;"
              " the notes rebuild on their own."]
     write(OUT / "Dashboard.md", "\n".join(l for l in lines if l is not None))
 

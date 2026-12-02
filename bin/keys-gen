@@ -267,7 +267,7 @@ def parse_nvim():
 SHELL = [
     ("p", "Pick a project → workspace"), ("dev [dir]", "Workspace: nvim + shell + lazygit"),
     ("y", "Files (yazi), cd on exit"), ("t [name]", "Pick / create tmux session"),
-    ("sit-dev <repo>", "SIT layout: claude + web/api + nvim"), ("keys", "This cheat sheet"),
+    ("work-dev <repo>", "Work layout: claude + web/api + nvim"), ("keys", "This cheat sheet"),
     ("lg", "lazygit"), ("lzd", "lazydocker"), ("cd <part>", "zoxide jump"), ("cdi", "zoxide picker"),
     ("⌃r", "History search (atuin)"), ("⌃t", "Insert file (fzf)"), ("⌥c", "cd into folder (fzf)"),
     ("⌃␣", "Accept grey suggestion"), ("Esc v", "Edit command in nvim"), ("l / lt", "List / tree (eza)"),
