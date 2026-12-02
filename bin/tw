@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+#
+# tw — watch Twitch without the browser.
+#
+#   tw                 pick from your favourites (fzf, live ones first)
+#   tw <channel|url>   play a channel (also accepts twitch.tv/... URLs)
+#   tw -p <channel>    see-through overlay on top of everything (Hammerspoon; -f fullscreen mpv)
+#   tw -i <channel>    play in IINA instead of mpv
+#   tw -c <channel>    also open the chat pop-out in qutebrowser
+#   tw -q 720p ...     pick a quality (default: best)
+#   tw url <ch> [q]    print the stream URL (used by the overlay)
+#   tw ls              list favourites with live status (tab separated, for scripts)
+#   tw add <channel>   add to favourites        tw rm <channel>   remove
+#   tw edit            edit the favourites file
+#
+# Favourites: ~/.config/tw/channels (one channel per line, # comments ok).
+# Defaults:   TW_PLAYER=mpv|iina  TW_QUALITY=best  TW_MODE=normal|pip|fs
+
+set -uo pipefail
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+
+FAVS="${TW_FAVS:-$HOME/.config/tw/channels}"
+quality="${TW_QUALITY:-best}"
+player="${TW_PLAYER:-mpv}"
+mode="${TW_MODE:-normal}"
+chat=0
+
+favs() { [[ -f "$FAVS" ]] && sed -e 's/#.*//' -e 's/[[:space:]]//g' "$FAVS" | grep -v '^$' | tr 'A-Z' 'a-z'; }
+
+# One line per favourite: channel<TAB>live|off<TAB>game<TAB>title  (live first)
+list() {
+  local tmp; tmp="$(mktemp -d)"
+  for ch in $(favs); do
+    ( streamlink --json "twitch.tv/$ch" 2>/dev/null | python3 -c '
+import json, sys
+ch = sys.argv[1]
+try: d = json.load(sys.stdin)
+except Exception: d = {}
+m = d.get("metadata") or {}
+if d.get("streams"):
+    clean = lambda s: (s or "").replace("\t", " ").replace("\n", " ")
+    print(ch, "live", clean(m.get("category")), clean(m.get("title")), sep="\t")
+else:
+    print(ch, "off", "", "", sep="\t")
+' "$ch" > "$tmp/$ch" ) &
+  done
+  wait
+  cat "$tmp"/* 2>/dev/null | sort -t$'\t' -k2,2 -k1,1
+  rm -rf "$tmp"
+}
+
+# Playable HLS URL for a live channel (fails if offline).
+stream_url() {
+  local u; u="$(streamlink --stream-url "twitch.tv/$1" "$2" 2>/dev/null)"
+  [[ "$u" == http* ]] && echo "$u"
+}
+
+# "720p" -> try 720p60, 720p30, then fall back to best
+expand_quality() { if [[ "$1" =~ ^[0-9]+p$ ]]; then echo "${1}60,${1}30,${1},best"; else echo "$1"; fi; }
+
+play() {
+  local ch="$1"
+  if [[ "$mode" == "pip" && "$player" == "mpv" ]] && command -v hs >/dev/null; then
+    /usr/bin/timeout 5 hs -q -c "twitchPip('$ch')" >/dev/null && { echo "▶  twitch.tv/$ch  (overlay)"; exit 0; }
+  fi
+  [[ $chat == 1 ]] && open_chat "$ch"
+  local title="{author} - {title}"
+  if [[ "$player" == "iina" ]]; then
+    local url
+    url="$(stream_url "$ch" "$quality")" || { echo "tw: $ch isn't live" >&2; exit 1; }
+    local args=()
+    case "$mode" in
+      pip) args+=(--pip) ;;
+      fs)  args+=(--mpv-fullscreen) ;;
+    esac
+    exec iina --no-stdin ${args[@]+"${args[@]}"} --mpv-force-media-title="twitch.tv/$ch" "$url"
+  fi
+  local opts="--force-window=immediate --keep-open=no"
+  case "$mode" in
+    pip) opts+=" --ontop --no-border --autofit=33% --geometry=-24-48" ;;
+    fs)  opts+=" --fullscreen --ontop" ;;
+  esac
+  mkdir -p "$HOME/.cache/tw" && echo "$ch" > "$HOME/.cache/tw/current"   # for the overlay's swap key
+  echo "▶  twitch.tv/$ch  ($quality, $mode)"
+  exec streamlink --twitch-low-latency --player=mpv --title "$title" --player-args "$opts" "twitch.tv/$ch" "$quality"
+}
+
+open_chat() {
+  local url="https://www.twitch.tv/popout/$1/chat?darkpopout"
+  if command -v qutebrowser >/dev/null; then
+    nohup qutebrowser --target window "$url" >/dev/null 2>&1 &
+  else
+    open "$url"
+  fi
+}
+
+while [[ "${1:-}" == -* ]]; do
+  case "$1" in
+    -p|--pip)  mode=pip ;;
+    -f|--fs)   mode=fs ;;
+    -w)        mode=normal ;;
+    -i|--iina) player=iina ;;
+    -m|--mpv)  player=mpv ;;
+    -c|--chat) chat=1 ;;
+    -q)        quality="$2"; shift ;;
+    -h|--help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "tw: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+case "${1:-}" in
+  ls)   list; exit 0 ;;
+  url)  [[ -n "${2:-}" ]] || { echo "usage: tw url <channel> [quality]" >&2; exit 2; }
+        stream_url "$(echo "$2" | tr 'A-Z' 'a-z')" "$(expand_quality "${3:-$quality}")" || { echo "tw: $2 isn't live" >&2; exit 1; }
+        exit 0 ;;
+  add)  mkdir -p "$(dirname "$FAVS")"; shift; for c in "$@"; do echo "$c" | tr "A-Z" "a-z" >> "$FAVS"; done; exit 0 ;;
+  rm)   shift; for c in "$@"; do grep -vix "$c" "$FAVS" > "$FAVS.tmp"; mv "$FAVS.tmp" "$FAVS"; done; exit 0 ;;
+  edit) exec "${EDITOR:-nvim}" "$FAVS" ;;
+  "")
+    command -v fzf >/dev/null || { echo "tw: needs fzf" >&2; exit 1; }
+    pick="$(list | awk -F'\t' '{ printf "%s\t%-20s %s  %s  %s\n", $1, $1, ($2=="live" ? "● LIVE" : "  off "), $3, $4 }' \
+      | fzf --delimiter=$'\t' --with-nth=2 --print-query --prompt='twitch> ' --header='enter: watch   (type any channel name)' \
+      | tail -1)"
+    [[ -z "$pick" ]] && exit 0
+    target="${pick%%$'\t'*}"
+    ;;
+  *) target="$1" ;;
+esac
+
+quality="$(expand_quality "$quality")"
+
+# accept full URLs: twitch.tv/name, https://www.twitch.tv/name/...
+target="${target#*twitch.tv/}"; target="${target%%[/?]*}"; target="$(echo "$target" | tr 'A-Z' 'a-z' | tr -d ' ')"
+[[ -z "$target" ]] && exit 0
+play "$target"

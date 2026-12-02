@@ -1,0 +1,63 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default;
+               -webkit-user-select: none; user-select: none; }
+  video { width: 100vw; height: 100vh; object-fit: contain; display: block; }
+  #info { position: fixed; left: 10px; bottom: 10px; padding: 4px 9px; border-radius: 6px;
+          font: 600 12px -apple-system, system-ui, sans-serif; color: #fff;
+          background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  body:hover #info, #info.flash { opacity: 1; }
+</style>
+</head>
+<body>
+<video id="v" autoplay playsinline src="__URL__"></video>
+<div id="info"></div>
+<script>
+  const v = document.getElementById("v");
+  const info = document.getElementById("info");
+  const post = (m) => { try { window.webkit.messageHandlers.tw.postMessage(m); } catch (e) {} };
+
+  let flashTimer;
+  window.info = (text) => {
+    info.textContent = text;
+    info.classList.add("flash");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => info.classList.remove("flash"), 1500);
+  };
+  window.setMuted = (m) => { v.muted = m; };
+  window.setSrc = (url) => { v.src = url; v.play().catch(() => {}); };
+
+  // Live streams shouldn't stay paused: WebKit doesn't always honour autoplay in a
+  // background window, and sometimes pauses background media.
+  // play() from the page itself is refused (no user gesture); Hammerspoon calls kick() instead.
+  window.kick = () => { if (v.paused) v.play().catch(() => {}); };
+  const kick = window.kick;
+  ["loadedmetadata", "canplay"].forEach((e) => v.addEventListener(e, kick));
+  v.addEventListener("pause", () => setTimeout(kick, 400));
+  setInterval(kick, 2000);
+
+  // If playback stops advancing for a while (expired playlist, stream ended), ask for a new URL.
+  let last = -1, stuck = 0;
+  setInterval(() => {
+    if (v.currentTime === last) stuck++; else stuck = 0;
+    last = v.currentTime;
+    if (stuck === 8) { stuck = 0; post({ type: "dead" }); }
+  }, 1000);
+  v.addEventListener("error", () => post({ type: "dead" }));
+  v.addEventListener("ended", () => post({ type: "dead" }));
+
+  // Drag the window with the mouse.
+  let drag = null;
+  document.addEventListener("mousedown", (e) => { drag = { x: e.screenX, y: e.screenY }; });
+  document.addEventListener("mouseup", () => { drag = null; });
+  document.addEventListener("mousemove", (e) => {
+    if (!drag || e.buttons !== 1) { drag = null; return; }
+    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+    if (dx || dy) { post({ type: "drag", dx, dy }); drag = { x: e.screenX, y: e.screenY }; }
+  });
+</script>
+</body>
+</html>
