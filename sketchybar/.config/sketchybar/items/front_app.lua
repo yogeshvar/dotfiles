@@ -5,10 +5,19 @@ local front_app = sbar.add("item", "front_app", {
   display = "active",
   icon = { drawing = false },
   label = {
+    color = colors.white,
+    padding_left = 12,
+    padding_right = 12,
     font = {
       style = settings.font.style_map["Black"],
       size = 12.0,
     },
+  },
+  background = {
+    color = colors.island,
+    height = 30,
+    border_color = colors.island_border,
+    border_width = 1,
   },
   updates = true,
 })

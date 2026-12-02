@@ -41,7 +41,7 @@ local volume_bracket = sbar.add("bracket", "widgets.volume.bracket", {
   volume_icon.name,
   volume_percent.name
 }, {
-  background = { color = colors.bg1 },
+  background = { color = colors.island, border_color = colors.island_border, border_width = 1, height = 30 },
   popup = { align = "center" }
 })
 

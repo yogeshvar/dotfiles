@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# tmux-kitty-var on|off <client-tty> — tag/untag the kitty window showing a tmux client, so kitty
+# knows to route VS Code ⌘ keys into tmux. Run by tmux hooks on attach/detach (see .tmux.conf).
+tty="${2:-}"; [[ -w $tty ]] || exit 0
+case "$1" in
+  on)  printf '\033]1337;SetUserVar=in_tmux=MQ==\007' > "$tty" ;;
+  off) printf '\033]1337;SetUserVar=in_tmux\007' > "$tty" ;;
+esac

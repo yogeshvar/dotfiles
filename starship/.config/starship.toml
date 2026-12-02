@@ -1,0 +1,91 @@
+# starship — the zsh prompt. Docs: https://starship.rs/config/
+# Line 1: folder · git · language in use · how long the last command took
+# Line 2: ❯  (green = last command OK, red = it failed, yellow ❮ = vi normal mode)
+
+"$schema" = "https://starship.rs/config-schema.json"
+add_newline = true
+command_timeout = 400
+palette = "dracula"
+format = """
+$directory$git_branch$git_state$git_status$nodejs$python$rust$golang$bun$docker_context$cmd_duration$status
+$character"""
+
+[palettes.dracula]
+bg = "#282a36"
+current = "#44475a"
+fg = "#f8f8f2"
+comment = "#6272a4"
+cyan = "#8be9fd"
+green = "#50fa7b"
+orange = "#ffb86c"
+pink = "#ff79c6"
+purple = "#bd93f9"
+red = "#ff5555"
+yellow = "#f1fa8c"
+
+[directory]
+style = "bold purple"
+truncation_length = 4
+truncate_to_repo = true
+read_only = " 󰌾"
+
+[git_branch]
+symbol = " "
+style = "pink"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "orange"
+format = '([$all_status$ahead_behind]($style) )'
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇕⇡${ahead_count}⇣${behind_count}"
+modified = "!${count}"
+untracked = "?${count}"
+staged = "+${count}"
+stashed = "≡"
+
+[git_state]
+style = "yellow"
+
+[nodejs]
+symbol = " "
+style = "green"
+format = "[$symbol$version]($style) "
+
+[python]
+symbol = " "
+style = "yellow"
+format = '[$symbol$version( \($virtualenv\))]($style) '
+
+[rust]
+symbol = " "
+style = "orange"
+format = "[$symbol$version]($style) "
+
+[golang]
+symbol = " "
+style = "cyan"
+format = "[$symbol$version]($style) "
+
+[bun]
+format = "[$symbol$version]($style) "
+
+[docker_context]
+format = "[$symbol$context]($style) "
+only_with_files = true
+
+[cmd_duration]
+min_time = 2000
+style = "comment"
+format = "[󱎫 $duration]($style) "
+
+[status]
+disabled = false
+style = "red"
+format = "[✘ $status]($style) "
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold yellow)"

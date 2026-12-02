@@ -17,7 +17,7 @@
 # @raycast.description Open the live VALORANT stream in mpv. Auto-finds the first live channel (gofns, then the regional broadcasts).
 # @raycast.author yogeshvar
 
-export PATH="/opt/homebrew/bin:$HOME/Work/Fun/dotfiles/bin:$PATH"
+export PATH="/opt/homebrew/bin:$HOME/Work/Projects/dotfiles/bin:$PATH"
 
 # Default to the always-on-top corner overlay if no mode is picked.
 mode="${1:--p}"

@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""keys-gen — build one list of every shortcut in this setup, straight from the real configs.
+
+Reads: kitty.conf `map` lines, .tmux.conf `bind` lines, aerospace.toml `alt-*` lines,
+yazi keymap.toml, plus short curated lists for yazi defaults, nvim (LazyVim), tmux plugins
+and the shell. Writes ~/.cache/keys/keys.json, used by `keys` (terminal) and the
+Hammerspoon keyboard overlay.
+
+Each entry: {tool, layer, combo, key, shift, desc}
+  layer = which "mode" the key lives in (kitty, tmux-prefix, tmux, aerospace, yazi, nvim, shell)
+  key   = the physical key, lowercase (for drawing it on the keyboard), "" if none
+  shift = True when Shift is part of the combo
+"""
+import json, os, re, tomllib
+from pathlib import Path
+
+HOME = Path.home()
+CFG = {
+    "kitty": HOME / ".config/kitty/kitty.conf",
+    "tmux": HOME / ".tmux.conf",
+    "aerospace": HOME / ".config/aerospace/aerospace.toml",
+    "yazi": HOME / ".config/yazi/keymap.toml",
+    "hammerspoon": [HOME / ".hammerspoon/init.lua", HOME / ".hammerspoon/twitch.lua"],
+}
+OUT = HOME / ".cache/keys/keys.json"
+
+SYMBOL = {"equal": "=", "minus": "-", "plus": "+", "slash": "/", "backtick": "`",
+          "enter": "enter", "space": "space", "tab": "tab", "left": "←", "right": "→",
+          "up": "↑", "down": "↓", "comma": ",", "period": ".", "backslash": "\\",
+          "semicolon": ";", "quote": "'", "bracketleft": "[", "bracketright": "]"}
+SHIFTED = {"]": "]", "[": "[", "|": "\\", "_": "-", "?": "/", "$": "4", "!": "1",
+           "\"": "'", "{": "[", "}": "]", ":": ";", "<": ",", ">": ".", "~": "`", "+": "="}
+
+entries = []
+
+def add(tool, layer, combo, key, desc, shift=False):
+    entries.append({"tool": tool, "layer": layer, "combo": combo,
+                    "key": key.lower() if len(key) == 1 else key, "shift": shift, "desc": desc})
+
+
+# ─── kitty ────────────────────────────────────────────────────────────────────
+KITTY_DESC = [
+    (r"^copy_to_clipboard", "Copy"), (r"^paste_from_clipboard", "Paste"),
+    (r"^load_config_file", "Reload kitty config"), (r"^edit_config_file", "Edit kitty config"),
+    (r"^clear_terminal", "Clear screen"), (r"change_font_size all \+", "Bigger text"),
+    (r"change_font_size all -", "Smaller text"), (r"change_font_size all 0", "Reset text size"),
+    (r"^new_tab", "New tab (same folder)"), (r"^close_tab", "Close tab"),
+    (r"^next_tab", "Next tab"), (r"^previous_tab", "Previous tab"),
+    (r"^goto_tab (\d)", r"Go to tab \1"), (r"--location=split", "Split (kitty)"),
+    (r"--location=vsplit", "Split side by side (kitty)"), (r"--location=hsplit", "Split top/bottom (kitty)"),
+    (r"toggle_layout stack", "Zoom pane (kitty)"), (r"open_url_with_hints", "Pick a URL on screen"),
+    (r"hints --type path", "Pick a file path on screen"), (r"hints --type line", "Pick a line on screen"),
+    (r"hints --type word", "Pick a word on screen"), (r"hints --type hash", "Pick a git hash on screen"),
+    (r"fzf", "Search scrollback"), (r"^show_scrollback", "Scrollback in pager"),
+    (r"show_last_command_output", "Last command output"), (r"kitty-files", "Files (yazi) here"),
+    (r"/p --kitty", "Open a project workspace"), (r"/keys$", "This cheat sheet"),
+    (r"kitty-tmux", "New window (into tmux)"), (r"send_text all \\x1b\\x20\\x20", "Send Esc Space Space"),
+]
+
+def kitty_desc(action):
+    for pat, d in KITTY_DESC:
+        if re.search(pat, action):
+            return re.sub(pat, d, re.search(pat, action).group(0)) if "\\1" in d else d
+    return action
+
+def parse_kitty():
+    for line in CFG["kitty"].read_text().splitlines():
+        m = re.match(r"\s*map\s+(\S+)\s+(.+)", line)
+        if not m:
+            continue
+        combo, action = m.groups()
+        parts = combo.lower().split("+")
+        key = SYMBOL.get(parts[-1], parts[-1])
+        mods = parts[:-1]
+        pretty = "⌘" * ("cmd" in mods) + "⌃" * ("ctrl" in mods) + "⌥" * ("alt" in mods) + "⇧" * ("shift" in mods) + key.upper()
+        add("kitty", "kitty", pretty, key, kitty_desc(action.strip()), "shift" in mods)
+
+
+# ─── tmux ─────────────────────────────────────────────────────────────────────
+TMUX_DESC = [
+    (r"source-file", "Reload tmux config"), (r"split-window -fh", "Full-height split right"),
+    (r"split-window -h", "Split left/right"), (r"split-window -fv", "Full-width split below"),
+    (r"split-window -v", "Split top/bottom"), (r"new-window", "New window"),
+    (r"previous-window", "Previous window"), (r"next-window", "Next window"),
+    (r"send-keys C-l", "Clear screen"), (r"select-pane -L", "Pane left"), (r"select-pane -D", "Pane down"),
+    (r"select-pane -U", "Pane up"), (r"select-pane -R", "Pane right"),
+    (r"resize-pane -L", "Resize pane ←"), (r"resize-pane -D", "Resize pane ↓"),
+    (r"resize-pane -U", "Resize pane ↑"), (r"resize-pane -R", "Resize pane →"),
+    (r"^copy-mode", "Copy mode (scroll/select)"), (r"lazygit", "lazygit popup"),
+    (r"-E yazi", "Files popup (yazi)"), (r"btop", "btop popup"), (r'-E "\$SHELL"', "Shell popup"),
+    (r"list-sessions", "Switch session (fzf)"), (r"/p --print|bin/p", "Open a project workspace"),
+    (r"keys", "Cheat sheet"), (r"send-prefix", "Send Ctrl-a to the program"),
+]
+
+def tmux_desc(cmd):
+    for pat, d in TMUX_DESC:
+        if re.search(pat, cmd):
+            return d
+    return cmd[:50]
+
+def parse_tmux():
+    text = CFG["tmux"].read_text().replace("\\\n", " ")
+    for line in text.splitlines():
+        m = re.match(r"\s*bind(?:-key)?\s+(.*)", line)
+        if not m:
+            continue
+        toks = m.group(1).split()
+        noprefix, table = False, None
+        while toks and toks[0].startswith("-"):
+            flag = toks.pop(0)
+            if flag == "-n":
+                noprefix = True
+            elif flag == "-T":
+                table = toks.pop(0)
+        if not toks or (table and table != "root"):
+            continue  # copy-mode tables are documented by hand below
+        key = toks[0].strip("\"'")
+        if key == "\\\\":
+            key = "\\"
+        cmd = " ".join(toks[1:])
+        shift = bool(re.fullmatch(r"[A-Z]", key)) or key in SHIFTED or key.startswith("S-")
+        base = key
+        if key.startswith(("C-", "M-", "S-")):
+            base = key.split("-", 1)[1]
+        base = {"Left": "←", "Right": "→", "Up": "↑", "Down": "↓"}.get(base, base)
+        base = SHIFTED.get(base, base)
+        pretty = key.replace("C-", "⌃").replace("M-", "⌥").replace("S-", "⇧")
+        layer = "tmux" if noprefix else "tmux-prefix"
+        add("tmux", layer, pretty if noprefix else f"⌃a {pretty}", base, tmux_desc(cmd), shift)
+
+TMUX_EXTRA = [  # defaults and plugin keys that aren't `bind` lines in .tmux.conf
+    ("tmux-prefix", "z", "z", "Zoom pane fullscreen"), ("tmux-prefix", "x", "x", "Close pane"),
+    ("tmux-prefix", "d", "d", "Detach (tmux keeps running)"), ("tmux-prefix", ",", ",", "Rename window"),
+    ("tmux-prefix", "$", "4", "Rename session"), ("tmux-prefix", "[", "[", "Copy mode"),
+    ("tmux-prefix", "I", "i", "Install tmux plugins"), ("tmux-prefix", "U", "u", "Update tmux plugins"),
+    ("tmux-prefix", "⌃s", "s", "Save sessions now"), ("tmux-prefix", "⌃r", "r", "Restore sessions"),
+    ("tmux-prefix", "1-9", "1", "Go to window 1-9"), ("tmux-prefix", "w", "w", "Pick window/session tree"),
+    ("tmux", "⌃h", "h", "Pane/nvim split left"), ("tmux", "⌃j", "j", "Pane/nvim split down"),
+    ("tmux", "⌃k", "k", "Pane/nvim split up"), ("tmux", "⌃l", "l", "Pane/nvim split right"),
+]
+
+
+# ─── AeroSpace ────────────────────────────────────────────────────────────────
+AERO_DESC = [
+    (r"open -na kitty", "New kitty window"), (r"quick-access-terminal", "Dropdown terminal"),
+    (r"^focus (\w+)", r"Focus window \1"), (r"^move (\w+)", r"Move window \1"),
+    (r"resize width -", "Narrower"), (r"resize width \+", "Wider"), (r"resize height \+", "Taller"),
+    (r"resize height -", "Shorter"), (r"resize smart -", "Shrink"), (r"resize smart \+", "Grow"),
+    (r"balance-sizes", "Balance sizes"), (r"layout tiles horizontal", "Rotate split"),
+    (r"layout accordion", "Stacked layout"), (r"^layout tiles$", "Tiling layout"),
+    (r"layout floating", "Float / tile window"), (r"^fullscreen", "Fullscreen"), (r"^close", "Close window"),
+    (r"sketchybar", "Hide/show menu bar"), (r"^workspace --wrap-around prev", "Previous workspace"),
+    (r"^workspace --wrap-around next", "Next workspace"), (r"^workspace-back-and-forth", "Last workspace"),
+    (r"^workspace (\w+)", r"Workspace \1"), (r"move-workspace-to-monitor", "Workspace → next monitor"),
+    (r"move-node-to-workspace.* (\w+)$", r"Send window to \1"), (r"mode service", "Service mode"),
+    (r"aero-focus python", "Browser (focus or open)"), (r"aero-focus Obsidian", "Obsidian (focus or open)"),
+    (r"mode resize", "Resize mode (then h/j/k/l, esc)"),
+]
+
+def aero_desc(cmd):
+    for pat, d in AERO_DESC:
+        m = re.search(pat, cmd)
+        if m:
+            return m.expand(d) if "\\1" in d else d
+    return cmd[:50]
+
+def parse_aerospace():
+    if not CFG["aerospace"].exists():
+        return
+    data = tomllib.loads(CFG["aerospace"].read_text())
+    binds = data.get("mode", {}).get("main", {}).get("binding", {})
+    for combo, cmd in binds.items():
+        cmd = " ".join(cmd) if isinstance(cmd, list) else cmd
+        parts = combo.split("-")
+        key = SYMBOL.get(parts[-1], parts[-1])
+        mods = parts[:-1]
+        pretty = "⌥" * ("alt" in mods) + "⌃" * ("ctrl" in mods) + "⇧" * ("shift" in mods) + "⌘" * ("cmd" in mods) + key.upper()
+        layer = "aerospace" if mods == ["alt"] else "aerospace-shift" if set(mods) == {"alt", "shift"} else "aerospace-other"
+        add("aerospace", layer, pretty, key, aero_desc(cmd), "shift" in mods)
+    # resize mode: ⌥⇧R, then single keys
+    for k, cmd in data.get("mode", {}).get("resize", {}).get("binding", {}).items():
+        cmd = " ".join(cmd) if isinstance(cmd, list) else cmd
+        if "mode main" in cmd:
+            continue
+        add("aerospace", "aerospace-other", f"⌥⇧R then {SYMBOL.get(k, k)}", "", "Resize mode: " + aero_desc(cmd).lower())
+
+
+# ─── Hammerspoon ──────────────────────────────────────────────────────────────
+# Read from the comment header of each .lua file, lines like:
+#   --   ctrl+alt+p        expand ↔ shrink
+#   --   ctrl+alt+[ / ]    less / more opaque
+HS_LINE = re.compile(r"^--\s+ctrl\+alt\+(\S+)(?:\s*/\s*(\S+))?\s{2,}(.+)$")
+
+def parse_hammerspoon():
+    for path in CFG["hammerspoon"]:
+        if not path.exists():
+            continue
+        for line in path.read_text().splitlines():
+            if not line.startswith("--"):
+                if line.strip():
+                    break          # header ends at the first line of code
+                continue
+            m = HS_LINE.match(line)
+            if not m:
+                continue
+            desc = m.group(3).strip()
+            for k in filter(None, (m.group(1), m.group(2))):
+                key = {"return": "enter"}.get(k, k)
+                add("hammerspoon", "hammerspoon", "⌃⌥" + {"enter": "↩"}.get(key, key.upper()), key, desc)
+
+
+# ─── yazi ─────────────────────────────────────────────────────────────────────
+YAZI_DEFAULTS = [
+    ("h", "Go up a folder"), ("j", "Down"), ("k", "Up"), ("space", "Select file"),
+    ("y", "Copy (yank)"), ("x", "Cut"), ("p", "Paste"), ("d", "Move to Trash"), ("D", "Delete forever"),
+    ("a", "New file (end with / for folder)"), ("r", "Rename"), ("/", "Find in folder"),
+    ("f", "Filter list"), ("z", "Jump with zoxide"), ("Z", "Jump with fzf"), ("o", "Open"),
+    ("O", "Open with… (choose app)"), (".", "Show/hide hidden files"), ("~", "Help (all keys)"),
+    ("t", "New tab"), ("1", "Go to tab 1-9"), ("s", "Search file names (fd)"), ("S", "Search contents (rg)"),
+    ("v", "Visual select"), ("c", "Copy path menu"), ("q", "Quit (cd to here with `y`)"),
+]
+
+def parse_yazi():
+    for k, d in YAZI_DEFAULTS:
+        add("yazi", "yazi", k, k, d, k.isupper())
+    if CFG["yazi"].exists():
+        data = tomllib.loads(CFG["yazi"].read_text())
+        for b in data.get("mgr", {}).get("prepend_keymap", []):
+            on = b["on"] if isinstance(b["on"], list) else [b["on"]]
+            combo = " ".join(on)
+            first = on[0].strip("<>").lower()
+            add("yazi", "yazi", combo, first if len(on) == 1 else on[0], b.get("desc", b["run"]),
+                on[0].isupper() and len(on[0]) == 1)
+
+
+# ─── nvim (read from init.lua: every map(...) / keymap.set(...) with a desc) ──
+NVIM_INIT = HOME / ".config/nvim/init.lua"
+NVIM_EXTRA = [("K", "", "Hover docs (LSP)"), ("Esc", "", "Clear multi-cursors / search highlight")]
+
+def parse_nvim():
+    if not NVIM_INIT.exists():
+        return
+    seen = set()
+    pat = re.compile(r"""(?:map|vim\.keymap\.set)\(\s*(?:\{[^}]*\}|[^,]+),\s*"([^"]+)".*?desc\s*=\s*"([^"]+)\"""")
+    for m in pat.finditer(NVIM_INIT.read_text()):
+        lhs, desc = m.groups()
+        if (lhs, desc) in seen:
+            continue
+        seen.add((lhs, desc))
+        # VS Code keys carry their real shortcut at the start of desc: "⌘⇧F Search in project"
+        vs = re.match(r"((?:⌘|⇧|F\d+)[⌘⇧]*\S*)\s+(.*)", desc)
+        if vs and (lhs.startswith("<F") or lhs.startswith("<")):
+            combo, text = vs.groups()
+            base = combo.lstrip("⌘⇧").lower()
+            add("nvim", "nvim", combo, base if combo.startswith("⌘") else "", text, "⇧" in combo)
+            continue
+        if lhs.startswith("<leader>"):
+            rest = lhs[len("<leader>"):].replace("<leader>", "␣")
+            add("nvim", "nvim", "␣ " + " ".join(rest), "", desc)
+        else:
+            combo = lhs.replace("<C-", "⌃").replace("<", "").replace(">", "")
+            add("nvim", "nvim", combo, "", desc)
+    for combo, key, desc in NVIM_EXTRA:
+        add("nvim", "nvim", combo, key, desc)
+
+# ─── shell ────────────────────────────────────────────────────────────────────
+SHELL = [
+    ("p", "Pick a project → workspace"), ("dev [dir]", "Workspace: nvim + shell + lazygit"),
+    ("y", "Files (yazi), cd on exit"), ("t [name]", "Pick / create tmux session"),
+    ("sit-dev <repo>", "SIT layout: claude + web/api + nvim"), ("keys", "This cheat sheet"),
+    ("lg", "lazygit"), ("lzd", "lazydocker"), ("cd <part>", "zoxide jump"), ("cdi", "zoxide picker"),
+    ("⌃r", "History search (atuin)"), ("⌃t", "Insert file (fzf)"), ("⌥c", "cd into folder (fzf)"),
+    ("⌃␣", "Accept grey suggestion"), ("Esc v", "Edit command in nvim"), ("l / lt", "List / tree (eza)"),
+    ("help <cmd>", "Short examples (tldr)"),
+]
+
+
+def main():
+    parse_kitty()
+    parse_tmux()
+    for layer, combo, key, desc in TMUX_EXTRA:
+        add("tmux", layer, combo if layer == "tmux" else f"⌃a {combo}", key, desc,
+            combo.isupper() or combo in SHIFTED)
+    parse_aerospace()
+    parse_hammerspoon()
+    parse_yazi()
+    parse_nvim()
+    for combo, desc in SHELL:
+        add("shell", "shell", combo, "", desc)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"entries": entries}, ensure_ascii=False, indent=1))
+    os.replace(tmp, OUT)
+    print(f"{len(entries)} keys → {OUT}")
+
+
+if __name__ == "__main__":
+    main()

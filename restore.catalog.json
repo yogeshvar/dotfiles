@@ -13,20 +13,6 @@
    "default": true
   },
   {
-   "id": "tap:asmvik/formulae",
-   "group": "Taps",
-   "label": "asmvik/formulae",
-   "kind": "tap",
-   "name": "asmvik/formulae",
-   "url": "https://github.com/asmvik/homebrew-formulae.git",
-   "desc": "Third-party Homebrew tap",
-   "requires": [
-    "homebrew"
-   ],
-   "interactive": false,
-   "default": true
-  },
-  {
    "id": "tap:felixkratz/formulae",
    "group": "Taps",
    "label": "felixkratz/formulae",
@@ -48,6 +34,20 @@
    "name": "hashicorp/tap",
    "url": "",
    "desc": "Third-party Homebrew tap",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "tap:nikitabobko/tap",
+   "group": "Taps",
+   "label": "nikitabobko/tap",
+   "kind": "tap",
+   "name": "nikitabobko/tap",
+   "url": "",
+   "desc": "AeroSpace tap",
    "requires": [
     "homebrew"
    ],
@@ -217,19 +217,6 @@
    "kind": "brew",
    "name": "postgresql@16",
    "desc": "PostgreSQL 16 database",
-   "requires": [
-    "homebrew"
-   ],
-   "interactive": false,
-   "default": true
-  },
-  {
-   "id": "brew:powerlevel10k",
-   "group": "CLI tools",
-   "label": "powerlevel10k",
-   "kind": "brew",
-   "name": "powerlevel10k",
-   "desc": "Zsh prompt theme",
    "requires": [
     "homebrew"
    ],
@@ -408,6 +395,267 @@
    "default": true
   },
   {
+   "id": "brew:eza",
+   "group": "CLI tools",
+   "label": "eza",
+   "kind": "brew",
+   "name": "eza",
+   "desc": "Modern ls with icons and git status",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:bat",
+   "group": "CLI tools",
+   "label": "bat",
+   "kind": "brew",
+   "name": "bat",
+   "desc": "cat with syntax highlighting",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:ripgrep",
+   "group": "CLI tools",
+   "label": "ripgrep",
+   "kind": "brew",
+   "name": "ripgrep",
+   "desc": "Fast grep (rg)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:fd",
+   "group": "CLI tools",
+   "label": "fd",
+   "kind": "brew",
+   "name": "fd",
+   "desc": "Fast, friendly find",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:zoxide",
+   "group": "CLI tools",
+   "label": "zoxide",
+   "kind": "brew",
+   "name": "zoxide",
+   "desc": "Smarter cd that learns your folders",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:git-delta",
+   "group": "CLI tools",
+   "label": "git-delta",
+   "kind": "brew",
+   "name": "git-delta",
+   "desc": "Syntax-highlighting pager for git diffs",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:tlrc",
+   "group": "CLI tools",
+   "label": "tlrc",
+   "kind": "brew",
+   "name": "tlrc",
+   "desc": "tldr: short, practical man pages",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:atuin",
+   "group": "CLI tools",
+   "label": "atuin",
+   "kind": "brew",
+   "name": "atuin",
+   "desc": "Searchable shell history (Ctrl-r)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:starship",
+   "group": "CLI tools",
+   "label": "starship",
+   "kind": "brew",
+   "name": "starship",
+   "desc": "Shell prompt (replaces powerlevel10k)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:tag",
+   "group": "CLI tools",
+   "label": "tag",
+   "kind": "brew",
+   "name": "tag",
+   "desc": "Finder tags from the terminal (used by yazi)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:tree-sitter-cli",
+   "group": "CLI tools",
+   "label": "tree-sitter-cli",
+   "kind": "brew",
+   "name": "tree-sitter-cli",
+   "desc": "Builds nvim syntax parsers (nvim-treesitter)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:yazi",
+   "group": "CLI tools",
+   "label": "yazi",
+   "kind": "brew",
+   "name": "yazi",
+   "desc": "Terminal file manager",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:ffmpegthumbnailer",
+   "group": "CLI tools",
+   "label": "ffmpegthumbnailer",
+   "kind": "brew",
+   "name": "ffmpegthumbnailer",
+   "desc": "Video thumbnails for yazi previews",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:lazygit",
+   "group": "CLI tools",
+   "label": "lazygit",
+   "kind": "brew",
+   "name": "lazygit",
+   "desc": "Terminal UI for git",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:lazydocker",
+   "group": "CLI tools",
+   "label": "lazydocker",
+   "kind": "brew",
+   "name": "lazydocker",
+   "desc": "Terminal UI for docker",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:spotify_player",
+   "group": "CLI tools",
+   "label": "spotify_player",
+   "kind": "brew",
+   "name": "spotify_player",
+   "desc": "Spotify client in the terminal",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:aerc",
+   "group": "CLI tools",
+   "label": "aerc",
+   "kind": "brew",
+   "name": "aerc",
+   "desc": "Terminal email client",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:felixkratz/formulae/borders",
+   "group": "CLI tools",
+   "label": "felixkratz/formulae/borders",
+   "kind": "brew",
+   "name": "felixkratz/formulae/borders",
+   "desc": "Outline around the focused window",
+   "requires": [
+    "homebrew",
+    "tap:felixkratz/formulae"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:lua",
+   "group": "CLI tools",
+   "label": "lua",
+   "kind": "brew",
+   "name": "lua",
+   "desc": "Lua (sketchybar config runs on it)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:hermes-agent",
+   "group": "CLI tools",
+   "label": "hermes-agent",
+   "kind": "brew",
+   "name": "hermes-agent",
+   "desc": "Hermes AI agent CLI (run: hermes setup)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "cask:adguard",
    "group": "Apps",
    "label": "adguard",
@@ -486,6 +734,19 @@
    "default": true
   },
   {
+   "id": "cask:hammerspoon",
+   "group": "Apps",
+   "label": "hammerspoon",
+   "kind": "cask",
+   "name": "hammerspoon",
+   "desc": "Keyboard cheat sheet (ctrl+alt+/) and Twitch picker/overlay (ctrl+alt+t)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "cask:kitty",
    "group": "Apps",
    "label": "kitty",
@@ -525,14 +786,15 @@
    "default": true
   },
   {
-   "id": "cask:qutebrowser",
+   "id": "qutebrowser",
    "group": "Apps",
    "label": "qutebrowser",
-   "kind": "cask",
-   "name": "qutebrowser",
-   "desc": "Keyboard-driven browser",
+   "kind": "shell",
+   "desc": "Keyboard-driven browser (via uv; the Homebrew cask is disabled) + ~/Applications launcher",
+   "cmd": "uv tool install qutebrowser --with PyQt6 --with PyQt6-WebEngine --with adblock --python 3.12 && osacompile -o ~/Applications/qutebrowser.app -e 'do shell script \"nohup $HOME/.local/bin/qutebrowser > /dev/null 2>&1 &\"'",
+   "check": "test -x ~/.local/bin/qutebrowser",
    "requires": [
-    "homebrew"
+    "brew:uv"
    ],
    "interactive": false,
    "default": true
@@ -642,6 +904,72 @@
    "default": true
   },
   {
+   "id": "cask:nikitabobko/tap/aerospace",
+   "group": "Apps",
+   "label": "nikitabobko/tap/aerospace",
+   "kind": "cask",
+   "name": "nikitabobko/tap/aerospace",
+   "desc": "Tiling window manager (alt+hjkl, alt+1-9)",
+   "requires": [
+    "homebrew",
+    "tap:nikitabobko/tap"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:font-jetbrains-mono-nerd-font",
+   "group": "Fonts",
+   "label": "font-jetbrains-mono-nerd-font",
+   "kind": "cask",
+   "name": "font-jetbrains-mono-nerd-font",
+   "desc": "Terminal font (kitty)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:font-sf-pro",
+   "group": "Fonts",
+   "label": "font-sf-pro",
+   "kind": "cask",
+   "name": "font-sf-pro",
+   "desc": "SF Pro — sketchybar text font (asks for your password)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": true,
+   "default": true
+  },
+  {
+   "id": "cask:font-sf-mono",
+   "group": "Fonts",
+   "label": "font-sf-mono",
+   "kind": "cask",
+   "name": "font-sf-mono",
+   "desc": "SF Mono — sketchybar numbers font (asks for your password)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": true,
+   "default": true
+  },
+  {
+   "id": "cask:sf-symbols",
+   "group": "Fonts",
+   "label": "sf-symbols",
+   "kind": "cask",
+   "name": "sf-symbols",
+   "desc": "SF Symbols — sketchybar icons (asks for your password)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": true,
+   "default": true
+  },
+  {
    "id": "stow:zsh",
    "group": "Dotfiles",
    "label": "zsh",
@@ -697,39 +1025,6 @@
    "default": true
   },
   {
-   "id": "stow:skhd",
-   "group": "Dotfiles",
-   "label": "skhd",
-   "kind": "stow",
-   "name": "skhd",
-   "desc": "Hotkey daemon config. Existing files are backed up first.",
-   "requires": [],
-   "interactive": false,
-   "default": true
-  },
-  {
-   "id": "stow:yabairc",
-   "group": "Dotfiles",
-   "label": "yabairc",
-   "kind": "stow",
-   "name": "yabairc",
-   "desc": "yabai window manager config. Existing files are backed up first.",
-   "requires": [],
-   "interactive": false,
-   "default": true
-  },
-  {
-   "id": "stow:yabai",
-   "group": "Dotfiles",
-   "label": "yabai",
-   "kind": "stow",
-   "name": "yabai",
-   "desc": "yabai helper script. Existing files are backed up first.",
-   "requires": [],
-   "interactive": false,
-   "default": true
-  },
-  {
    "id": "stow:sketchybar",
    "group": "Dotfiles",
    "label": "sketchybar",
@@ -774,6 +1069,31 @@
    "default": true
   },
   {
+   "id": "stow:hammerspoon",
+   "group": "Dotfiles",
+   "label": "hammerspoon",
+   "kind": "stow",
+   "name": "hammerspoon",
+   "desc": "Hammerspoon config: cheat sheet, Twitch picker and overlay. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "wallpaper",
+   "group": "Dotfiles",
+   "label": "wallpaper (Dracula quiet night)",
+   "kind": "shell",
+   "desc": "Draws the Dracula Mt Fuji wallpaper for this screen size and sets it on every desktop",
+   "cmd": "~/dotfiles/wallpaper/make-wallpaper.py && osascript -e 'tell application \"System Events\" to tell every desktop to set picture to POSIX file \"'\"$HOME\"'/Pictures/wallpapers/dracula-quiet-night.png\"'",
+   "check": "test -f ~/Pictures/wallpapers/dracula-quiet-night.png",
+   "requires": [
+    "brew:uv"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "stow:mpv",
    "group": "Dotfiles",
    "label": "mpv",
@@ -807,12 +1127,100 @@
    "default": true
   },
   {
+   "id": "stow:tw",
+   "group": "Dotfiles",
+   "label": "tw",
+   "kind": "stow",
+   "name": "tw",
+   "desc": "Twitch favourites for tw / ctrl+alt+t picker. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:qutebrowser",
+   "group": "Dotfiles",
+   "label": "qutebrowser",
+   "kind": "stow",
+   "name": "qutebrowser",
+   "desc": "qutebrowser config (~/.qutebrowser). Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "stow:simplebar",
    "group": "Dotfiles",
    "label": "simplebar",
    "kind": "stow",
    "name": "simplebar",
    "desc": "simple-bar config. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:aerospace",
+   "group": "Dotfiles",
+   "label": "aerospace",
+   "kind": "stow",
+   "name": "aerospace",
+   "desc": "AeroSpace window manager config. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:lazygit",
+   "group": "Dotfiles",
+   "label": "lazygit",
+   "kind": "stow",
+   "name": "lazygit",
+   "desc": "lazygit config (delta diffs, nvim). Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:yazi",
+   "group": "Dotfiles",
+   "label": "yazi",
+   "kind": "stow",
+   "name": "yazi",
+   "desc": "yazi file manager config. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:atuin",
+   "group": "Dotfiles",
+   "label": "atuin",
+   "kind": "stow",
+   "name": "atuin",
+   "desc": "atuin shell-history config. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:starship",
+   "group": "Dotfiles",
+   "label": "starship",
+   "kind": "stow",
+   "name": "starship",
+   "desc": "starship prompt config. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "stow:bat",
+   "group": "Dotfiles",
+   "label": "bat",
+   "kind": "stow",
+   "name": "bat",
+   "desc": "bat theme/config. Existing files are backed up first.",
    "requires": [],
    "interactive": false,
    "default": true
@@ -954,6 +1362,21 @@
    "interactive": false
   },
   {
+   "id": "sbarlua",
+   "group": "Services",
+   "label": "SbarLua",
+   "kind": "shell",
+   "desc": "Lua module sketchybar's config needs (~/.local/share/sketchybar_lua)",
+   "cmd": "rm -rf /tmp/SbarLua && git clone https://github.com/FelixKratz/SbarLua.git /tmp/SbarLua && cd /tmp/SbarLua && make install && rm -rf /tmp/SbarLua",
+   "check": "test -f ~/.local/share/sketchybar_lua/sketchybar.so",
+   "requires": [
+    "brew:lua",
+    "brew:felixkratz/formulae/sketchybar"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "svc:sketchybar",
    "group": "Services",
    "label": "Start sketchybar",
@@ -962,19 +1385,64 @@
    "cmd": "brew services start sketchybar",
    "check": "brew services list 2>/dev/null | grep -E '^sketchybar +started' >/dev/null",
    "requires": [
-    "brew:felixkratz/formulae/sketchybar"
+    "brew:felixkratz/formulae/sketchybar",
+    "sbarlua"
    ],
    "default": true,
    "interactive": false
+  },
+  {
+   "id": "uv:gcalcli",
+   "group": "Dev tools",
+   "label": "gcalcli",
+   "kind": "shell",
+   "desc": "Google Calendar in the terminal (agenda alias)",
+   "cmd": "uv tool install gcalcli",
+   "check": "uv tool list 2>/dev/null | grep -q gcalcli",
+   "requires": [
+    "brew:uv"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "tpm",
+   "group": "Shell & languages",
+   "label": "tmux plugins (tpm)",
+   "kind": "shell",
+   "desc": "tmux plugin manager + plugins from .tmux.conf",
+   "cmd": "[ -d ~/.tmux/plugins/tpm ] || git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm; ~/.tmux/plugins/tpm/bin/install_plugins",
+   "check": "test -d ~/.tmux/plugins/vim-tmux-navigator",
+   "requires": [
+    "brew:tmux",
+    "stow:tmux"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "macos-defaults",
+   "group": "macOS",
+   "label": "Keyboard-first macOS defaults",
+   "kind": "shell",
+   "desc": "Fast key repeat, no animations, auto-hide Dock, Finder tweaks, Caps Lock -> Control, frees cmd+space for Raycast",
+   "cmd": "~/dotfiles/macos/defaults.sh",
+   "check": "test \"$(defaults read -g KeyRepeat 2>/dev/null)\" = 2",
+   "requires": [],
+   "interactive": false,
+   "default": true
   }
  ],
  "manual": [
   "Restore ~/.ssh, ~/.aws, ~/.pgpass and ~/.zshrc.local from your encrypted backup",
   "Run: gh auth login   (and: vercel login)",
-  "Build the yabai fork for this macOS (see README), then grant Accessibility",
+  "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
+  "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
+  "Hermes: run `hermes setup` to pick a model provider and add your API key",
+  "Terminal apps: `atuin import auto`, `gcalcli init`, `spotify_player authenticate`, `aerc` (account wizard)",
   "Install App Store / manual apps: Xcode, Amphetamine, WhatsApp, Steam, UTM, DBeaver, Firefox",
-  "Import Raycast settings, sign in to Spotify / Discord / Telegram / Teams",
-  "System Settings: grant Screen Recording / Accessibility to kitty, Raycast, skhd",
+  "Sign in to Spotify / Discord / Telegram / Teams",
+  "System Settings: grant Accessibility to kitty and Raycast; turn on Reduce Motion (Accessibility -> Display)",
   "Clone your repos (e.g. ~/Work/Fun, ~/Work/SIT) from GitHub / Bitbucket",
   "Rotate secrets that lived in ~/.zshrc.local (prod DB URL, Bitbucket token)"
  ]

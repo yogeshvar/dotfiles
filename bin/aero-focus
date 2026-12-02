@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#
+# aero-focus — focus an app's window through AeroSpace, or launch it if it isn't open.
+#   aero-focus <app-name> <app-to-open>
+#   aero-focus python qutebrowser      (qutebrowser runs as "python")
+#   aero-focus Obsidian Obsidian
+# Bound to alt-w / alt-o in aerospace.toml.
+
+set -uo pipefail
+export PATH="/opt/homebrew/bin:$PATH"
+name="$1"; app="${2:-$1}"
+
+id="$(aerospace list-windows --all --format '%{window-id}|%{app-name}' | awk -F'|' -v n="$name" '$2 == n { print $1; exit }')"
+if [[ -n "$id" ]]; then
+  aerospace focus --window-id "$id"
+else
+  open -a "$app"
+fi

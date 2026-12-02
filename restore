@@ -126,7 +126,7 @@ def detect(items):
         if k == "brew":
             return i["name"].split("/")[-1] in brew_f
         if k == "cask":
-            return i["name"] in brew_c
+            return i["name"].split("/")[-1] in brew_c
         if k == "tap":
             return i["name"] in brew_t
         if k == "stow":

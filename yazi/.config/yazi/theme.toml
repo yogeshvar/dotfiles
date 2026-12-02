@@ -1,0 +1,10 @@
+# Dracula flavor (installed via `ya pkg add yazi-rs/flavors:dracula`)
+[flavor]
+dark  = "dracula"
+light = "dracula"
+
+[git]
+unstaged  = { fg = "#ffb86c" }
+untracked = { fg = "#8be9fd" }
+staged    = { fg = "#50fa7b" }
+deleted   = { fg = "#ff5555", bold = true }

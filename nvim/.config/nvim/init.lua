@@ -80,6 +80,72 @@ require("lazy").setup({
         custom = { "^\\.git$", "node_modules" },
       },
     } },
+
+  -- ---- VS Code-style extras ------------------------------------------------
+  -- Tabs across the top (one per open file), with error counts from the LSP
+  { "akinsho/bufferline.nvim", event = "VeryLazy",
+    dependencies = { "nvim-tree/nvim-web-devicons" },
+    opts = { options = {
+      diagnostics = "nvim_lsp",
+      always_show_bufferline = true,
+      offsets = { { filetype = "NvimTree", text = "Explorer", text_align = "left", separator = true } },
+    } } },
+
+  -- Multiple cursors (⌘D adds the next match, ⌘⇧L all matches, Esc clears)
+  { "jake-stewart/multicursor.nvim", branch = "1.0", event = "VeryLazy",
+    config = function()
+      local mc = require("multicursor-nvim")
+      mc.setup()
+      vim.keymap.set({ "n", "x" }, "<F37>", function() mc.matchAddCursor(1) end, { desc = "⌘D Add cursor at next match" })
+      vim.keymap.set({ "n", "x" }, "<F43>", mc.matchAllAddCursors, { desc = "⌘⇧L Cursor on every match" })
+      mc.addKeymapLayer(function(layerSet)
+        layerSet("n", "<Esc>", function()
+          if not mc.cursorsEnabled() then mc.enableCursors() else mc.clearCursors() end
+        end)
+      end)
+    end },
+
+  -- Code smarts: language servers (installed by Mason on first start)
+  { "mason-org/mason.nvim", cmd = { "Mason", "MasonInstall", "MasonUpdate", "MasonUninstall", "MasonLog" },
+    opts = { ui = { border = "rounded" } } },
+  { "mason-org/mason-lspconfig.nvim", event = { "BufReadPre", "BufNewFile" },
+    dependencies = { "mason-org/mason.nvim", "neovim/nvim-lspconfig", "saghen/blink.cmp" },
+    opts = {
+      -- TypeScript/JS, Python, Lua, JSON, HTML, CSS, Tailwind. Add more with :Mason
+      ensure_installed = { "vtsls", "basedpyright", "lua_ls", "jsonls", "html", "cssls", "tailwindcss" },
+      automatic_enable = true,
+    },
+    config = function(_, opts)
+      vim.lsp.config("*", { capabilities = require("blink.cmp").get_lsp_capabilities() })
+      vim.lsp.config("lua_ls", { settings = { Lua = { diagnostics = { globals = { "vim", "hs" } } } } })
+      require("mason-lspconfig").setup(opts)
+    end },
+
+  -- Autocomplete popup (Tab or Enter accepts, like VS Code)
+  { "saghen/blink.cmp", version = "1.*", event = "InsertEnter",
+    opts = {
+      keymap = { preset = "super-tab", ["<CR>"] = { "accept", "fallback" } },
+      completion = { documentation = { auto_show = true, auto_show_delay_ms = 300 } },
+      signature = { enabled = true },
+    } },
+
+  -- Proper syntax colours; a language's parser installs the first time you open one
+  { "nvim-treesitter/nvim-treesitter", branch = "main", lazy = false, build = ":TSUpdate",
+    config = function()
+      local ts = require("nvim-treesitter")
+      ts.install({ "typescript", "tsx", "javascript", "python", "lua", "json", "html", "css",
+                   "bash", "markdown", "markdown_inline", "yaml", "toml", "gdscript" })
+      vim.api.nvim_create_autocmd("FileType", {
+        callback = function(ev)
+          local lang = vim.treesitter.language.get_lang(ev.match)
+          if not lang then return end
+          if not pcall(vim.treesitter.start, ev.buf, lang)
+             and vim.tbl_contains(ts.get_available(), lang) then
+            ts.install(lang)   -- in the background; colours appear next time the file opens
+          end
+        end,
+      })
+    end },
 }, {
   ui = { border = "rounded" },
   change_detection = { notify = false },
@@ -105,6 +171,61 @@ map("n", "<leader>b",        "<cmd>FzfLua buffers<cr>",     { desc = "Open buffe
 map("n", "<leader>w",        "<cmd>write<cr>",              { desc = "Save file" })
 map("n", "<leader>q",        "<cmd>quit<cr>",               { desc = "Close window" })
 map("n", "<Esc>",            "<cmd>nohlsearch<cr>",         { desc = "Clear search highlight" })
+
+-- ---- VS Code keys (⌘ shortcuts) -------------------------------------------
+-- kitty can't hand ⌘ to a program inside tmux, so the route is:
+--   kitty (⌘P) → sends Ctrl+F1 → tmux checks "is this pane nvim?" → nvim sees <F25>
+-- (a plain shell pane gets the shell version instead; see ~/.tmux.conf "VS Code keys").
+--   Ctrl+F1..F12  = <F25>..<F36>     Ctrl+Shift+F1..F8 = <F37>..<F44>
+local function close_buffer()   -- ⌘W: close the tab, keep the window layout
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.bo[buf].modified then
+    local choice = vim.fn.confirm("Save changes to " .. vim.fn.expand("%:t") .. "?", "&Save\n&Don't save\n&Cancel", 1)
+    if choice == 1 then vim.cmd.write() elseif choice ~= 2 then return end
+  end
+  vim.cmd("bprevious")
+  if vim.api.nvim_get_current_buf() == buf then vim.cmd("enew") end
+  pcall(vim.api.nvim_buf_delete, buf, { force = true })
+end
+
+local function goto_line()      -- ⌘G
+  vim.ui.input({ prompt = "Go to line: " }, function(n)
+    if n and tonumber(n) then vim.api.nvim_win_set_cursor(0, { math.min(tonumber(n), vim.fn.line("$")), 0 }) end
+  end)
+end
+
+local nvi, nv = { "n", "i", "x" }, { "n", "x" }
+map(nvi, "<F25>", "<cmd>FzfLua files<cr>",                 { desc = "⌘P Quick open file" })
+map(nvi, "<F26>", "<cmd>FzfLua commands<cr>",              { desc = "⌘⇧P Command palette" })
+map(nvi, "<F27>", "<cmd>FzfLua live_grep<cr>",             { desc = "⌘⇧F Search in project" })
+map(nvi, "<F28>", "<cmd>FzfLua blines<cr>",                { desc = "⌘F Find in file" })
+map(nvi, "<F29>", "<cmd>NvimTreeToggle<cr>",               { desc = "⌘B Toggle explorer" })
+map(nvi, "<F30>", "<cmd>NvimTreeFocus<cr>",                { desc = "⌘⇧E Focus explorer" })
+map(nvi, "<F31>", "<cmd>write<cr>",                        { desc = "⌘S Save" })
+map(nvi, "<F32>", close_buffer,                            { desc = "⌘W Close tab" })
+map("n", "<F33>", "gcc", { remap = true,                     desc = "⌘/ Toggle comment" })
+map("x", "<F33>", "gc",  { remap = true,                     desc = "⌘/ Toggle comment" })
+map("i", "<F33>", "<C-o>gcc", { remap = true,                desc = "⌘/ Toggle comment" })
+map("n", "<F34>", "u",                                     { desc = "⌘Z Undo" })
+map("i", "<F34>", "<C-o>u",                                { desc = "⌘Z Undo" })
+map("n", "<F35>", "<C-r>",                                 { desc = "⌘⇧Z Redo" })
+map("i", "<F35>", "<C-o><C-r>",                            { desc = "⌘⇧Z Redo" })
+map(nvi, "<F36>", "<Esc>ggVG",                             { desc = "⌘A Select all" })
+map(nvi, "<F38>", "<cmd>BufferLineCyclePrev<cr>",          { desc = "⌘⇧[ Previous tab" })
+map(nvi, "<F39>", "<cmd>BufferLineCycleNext<cr>",          { desc = "⌘⇧] Next tab" })
+map(nvi, "<F40>", vim.lsp.buf.code_action,                 { desc = "⌘. Quick fix" })
+map(nvi, "<F41>", "<cmd>FzfLua lsp_document_symbols<cr>",  { desc = "⌘⇧O Go to symbol" })
+map(nvi, "<F42>", goto_line,                               { desc = "⌘G Go to line" })
+map(nvi, "<F44>", "<cmd>FzfLua diagnostics_workspace<cr>", { desc = "⌘⇧M Problems" })
+map(nv,  "<F12>", "<cmd>FzfLua lsp_definitions<cr>",       { desc = "F12 Go to definition" })
+map(nv,  "<F24>", "<cmd>FzfLua lsp_references<cr>",        { desc = "⇧F12 Find references" })  -- Shift+F12 arrives as F24
+map(nv,  "<F2>",  vim.lsp.buf.rename,                      { desc = "F2 Rename symbol" })
+-- ⌘D / ⌘⇧L (multi-cursor) are set in the multicursor plugin above.
+
+vim.diagnostic.config({
+  virtual_text = { prefix = "●" }, underline = true, severity_sort = true,
+  float = { border = "rounded" },
+})
 
 -- move between splits with Ctrl + h/j/k/l
 map("n", "<C-h>", "<C-w>h"); map("n", "<C-j>", "<C-w>j")
@@ -137,6 +258,15 @@ local cheatsheet = {
   "    u  undo    Ctrl-r  redo",
   "    dd delete line    yy copy line    p paste",
   "",
+  "  VS CODE KEYS  (work inside tmux; in a shell pane they do the shell version)",
+  "    ⌘P  open file      ⌘⇧P  commands      ⌘⇧F  search project",
+  "    ⌘F  find in file   ⌘B   explorer      ⌘⇧E  focus explorer",
+  "    ⌘S  save           ⌘W   close tab     ⌘⇧[ ⌘⇧]  prev / next tab",
+  "    ⌘/  comment        ⌘Z / ⌘⇧Z  undo / redo         ⌘A  select all",
+  "    ⌘D  next match (multi-cursor)  ⌘⇧L all matches   Esc clears",
+  "    F12 definition     ⇧F12 references    F2  rename   ⌘.  quick fix",
+  "    ⌘⇧O symbols        ⌘G   go to line    ⌘⇧M problems   K  hover docs",
+  "",
   "  HELP",
   "    Space ?        show this cheat sheet",
 }
@@ -146,7 +276,7 @@ local function show_cheatsheet()
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, cheatsheet)
   vim.bo[buf].modifiable = false
   vim.bo[buf].buftype = "nofile"
-  local width, height = 66, #cheatsheet
+  local width, height = 80, #cheatsheet
   vim.api.nvim_open_win(buf, true, {
     relative = "editor", width = width, height = height,
     row = math.floor((vim.o.lines - height) / 2 - 1),

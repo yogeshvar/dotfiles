@@ -1,0 +1,16 @@
+# lazygit — open with `lg`, or prefix g inside tmux.  ? shows every key.
+gui:
+  nerdFontsVersion: "3"
+  showIcons: true
+  border: rounded
+  theme:
+    activeBorderColor: ["#bd93f9", bold]
+    inactiveBorderColor: ["#6272a4"]
+    selectedLineBgColor: ["#44475a"]
+git:
+  diffRenderers:
+    - type: stdinFilter
+      command: delta --dark --paging=never
+os:
+  editPreset: nvim-remote
+promptToReturnFromSubprocess: false

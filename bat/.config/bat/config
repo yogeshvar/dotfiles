@@ -1,0 +1,3 @@
+--theme="Dracula"
+--style="numbers,changes,header"
+--map-syntax=".zshrc*:Bourne Again Shell (bash)"

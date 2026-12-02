@@ -1,0 +1,112 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: rgba(40, 42, 54, 0.985); --key: #343746; --key-on: #44475a; --fg: #f8f8f2;
+    --dim: #6272a4; --purple: #bd93f9; --pink: #ff79c6; --green: #50fa7b; --cyan: #8be9fd;
+    --orange: #ffb86c; --yellow: #f1fa8c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; height: 100%; overflow: hidden; }
+  body { font: 12px/1.25 -apple-system, "SF Pro Text", sans-serif; color: var(--fg); padding: 6px; }
+  .panel { background: var(--bg); border: 1px solid #44475a; border-radius: 18px; height: 100%;
+           padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+           box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  header { display: flex; align-items: center; gap: 8px; }
+  header h1 { font-size: 15px; font-weight: 600; margin-right: 10px; }
+  .tab { padding: 5px 11px; border-radius: 8px; background: var(--key); color: var(--dim); font-weight: 600; }
+  .tab b { color: var(--fg); opacity: .5; margin-right: 6px; font-weight: 500; }
+  .tab.on { background: var(--purple); color: #282a36; }
+  .tab.on b { color: #282a36; }
+  .hint { margin-left: auto; color: var(--dim); }
+  .mod { color: var(--pink); font-weight: 600; }
+  .kb { display: flex; flex-direction: column; gap: 5px; }
+  .row { display: flex; gap: 5px; }
+  .k { flex: 1 1 0; min-width: 0; height: 74px; background: var(--key); border-radius: 8px; padding: 5px 6px;
+       display: flex; flex-direction: column; overflow: hidden; border: 1px solid transparent; }
+  .k .cap { font-size: 11px; color: var(--dim); font-weight: 700; }
+  .k .a { font-size: 11px; margin-top: 2px; color: var(--fg); }
+  .k .s { font-size: 10px; margin-top: auto; color: var(--orange); }
+  .k.used { background: var(--key-on); border-color: #6272a4; }
+  .k.used .cap { color: var(--green); }
+  .k.mod-key { background: #2d2f3d; }
+  .k.mod-key .cap { color: var(--pink); }
+  .extra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 18px; overflow: hidden; }
+  .extra div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .extra .c { color: var(--cyan); font-weight: 600; display: inline-block; min-width: 92px; }
+  h2 { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <header>
+    <h1>⌨︎ Your keys</h1>
+    <div id="tabs" style="display:flex;gap:6px"></div>
+    <div class="hint" id="hint"></div>
+  </header>
+  <div class="kb" id="kb"></div>
+  <h2 id="extraTitle"></h2>
+  <div class="extra" id="extra"></div>
+</div>
+<script>
+const DATA = (__KEYS__).entries;
+const TABS = [
+  { id: "aerospace", name: "AeroSpace", layers: ["aerospace", "aerospace-shift"], mod: "hold ⌥ (left Option)", held: ["alt"] },
+  { id: "kitty", name: "kitty", layers: ["kitty"], mod: "hold ⌘", held: ["cmd"] },
+  { id: "tmux", name: "tmux", layers: ["tmux-prefix"], mod: "press ⌃a, let go, then the key", held: ["ctrl"], extra: ["tmux"] },
+  { id: "yazi", name: "yazi", layers: ["yazi"], mod: "inside yazi (y · ⌘e · ⌃a y)", held: [] },
+  { id: "nvim", name: "nvim", layers: ["nvim"], mod: "hold ⌘ (VS Code keys) · Space = leader", held: ["cmd"] },
+  { id: "shell", name: "shell", layers: ["shell"], mod: "type these in zsh", held: [], extraAll: true },
+  { id: "hammerspoon", name: "Hammerspoon", layers: ["hammerspoon"], mod: "hold ⌃⌥ (Twitch overlay keys work while it's open)", held: ["ctrl", "alt"], extraAll: true },
+];
+const ROWS = [
+  [["`","`"],["1"],["2"],["3"],["4"],["5"],["6"],["7"],["8"],["9"],["0"],["-"],["="],["delete","⌫",1.6]],
+  [["tab","⇥",1.5],["q"],["w"],["e"],["r"],["t"],["y"],["u"],["i"],["o"],["p"],["["],["]"],["\\","\\",1.1]],
+  [["caps","⌃ caps",1.8],["a"],["s"],["d"],["f"],["g"],["h"],["j"],["k"],["l"],[";"],["'"],["enter","↩",1.8]],
+  [["shift","⇧",2.3],["z"],["x"],["c"],["v"],["b"],["n"],["m"],[","],["."],["/"],["shift2","⇧",2.3]],
+  [["ctrl","⌃",1.2],["alt","⌥",1.2],["cmd","⌘",1.4],["space","space",6.2],["cmd2","⌘",1.4],["←","←"],["↑","↑"],["↓","↓"],["→","→"]],
+];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+
+function setLayer(id) {
+  const tab = TABS.find(t => t.id === id) || TABS[0];
+  document.getElementById("tabs").innerHTML = TABS.map((t, i) =>
+    `<div class="tab ${t.id === tab.id ? "on" : ""}"><b>${i + 1}</b>${t.name}</div>`).join("");
+  document.getElementById("hint").innerHTML = `<span class="mod">${esc(tab.mod)}</span> · 1-7 switch · esc close`;
+
+  const mine = DATA.filter(e => tab.layers.includes(e.layer));
+  const byKey = {};
+  for (const e of mine) {
+    if (!e.key) continue;
+    const slot = (byKey[e.key] ||= { a: [], s: [] });
+    (e.shift ? slot.s : slot.a).push(e.desc);
+  }
+  const used = new Set();
+  document.getElementById("kb").innerHTML = ROWS.map(row => `<div class="row">${row.map(([id, label, grow]) => {
+    const k = id.replace(/2$/, "");
+    const hit = byKey[id] || byKey[label] || null;
+    if (hit) used.add(id);
+    const isMod = tab.held.includes(k);
+    const cls = ["k", hit ? "used" : "", isMod ? "mod-key" : ""].join(" ");
+    return `<div class="${cls}" style="flex-grow:${grow || 1}">
+      <span class="cap">${esc(label || id.toUpperCase())}</span>
+      ${hit && hit.a.length ? `<span class="a">${esc(hit.a[0])}</span>` : ""}
+      ${hit && hit.s.length ? `<span class="s">⇧ ${esc(hit.s[0])}</span>` : ""}
+    </div>`;
+  }).join("")}</div>`).join("");
+
+  // Everything that doesn't sit on a single key (sequences, other modifiers, commands).
+  const extraLayers = tab.extra || [];
+  const rest = DATA.filter(e => extraLayers.includes(e.layer)
+    || (tab.layers.includes(e.layer) && (tab.extraAll || !e.key || e.combo.includes(" ") && tab.id !== "tmux")));
+  if (tab.id === "aerospace") rest.push(...DATA.filter(e => e.layer === "aerospace-other"));
+  document.getElementById("extraTitle").textContent = rest.length ? "Also" : "";
+  document.getElementById("extra").innerHTML = rest.slice(0, 33).map(e =>
+    `<div><span class="c">${esc(e.combo)}</span>${esc(e.desc)}</div>`).join("");
+}
+setLayer("__LAYER__");
+</script>
+</body>
+</html>

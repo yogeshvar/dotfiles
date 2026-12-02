@@ -27,9 +27,9 @@ sbar.default({
   },
   background = {
     height = 28,
-    corner_radius = 9,
-    border_width = 2,
-    border_color = colors.bg2,
+    corner_radius = 10,
+    border_width = 0,
+    border_color = colors.island_border,
     image = {
       corner_radius = 9,
       border_color = colors.grey,

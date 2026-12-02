@@ -1,0 +1,119 @@
+-- Hammerspoon: keyboard overlay that shows YOUR shortcuts on a picture of the keyboard.
+--   ctrl+alt+/   this cheat sheet (opens on the tab that fits the app in front)
+--   1-7          switch tab: AeroSpace · kitty · tmux · yazi · nvim · shell · Hammerspoon
+--   esc          close
+--   ctrl+alt+t   Twitch picker: favourites + any channel
+-- Data comes from ~/.cache/keys/keys.json (built by ~/dotfiles/bin/keys-gen from the real configs).
+
+require("hs.ipc")   -- lets the `hs` command-line tool talk to Hammerspoon
+
+local HOME = os.getenv("HOME")
+local KEYS_JSON = HOME .. "/.cache/keys/keys.json"
+local KEYS_GEN = HOME .. "/dotfiles/bin/keys-gen"
+local HTML = HOME .. "/.hammerspoon/overlay.html"
+local LAYERS = { "aerospace", "kitty", "tmux", "yazi", "nvim", "shell", "hammerspoon" }
+
+local function readFile(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+
+local function regenerate(callback)
+  -- keys-gen needs Python 3.11+ (tomllib); macOS's /usr/bin/python3 is 3.9 and fails silently.
+  local py = hs.fs.attributes("/opt/homebrew/bin/python3") and "/opt/homebrew/bin/python3" or "/usr/bin/python3"
+  genTask = hs.task.new(py, function(code, _, err)
+    if code ~= 0 then print("keys-gen failed: " .. tostring(err)) end
+    if callback then callback() end
+  end, { KEYS_GEN })
+  genTask:start()
+end
+
+local overlay, modal = nil, hs.hotkey.modal.new()
+local AUTO_CLOSE = 10  -- seconds; switching tabs (1-6) restarts the countdown
+local closeTimer = nil
+
+local function hide()
+  if closeTimer then closeTimer:stop(); closeTimer = nil end
+  if overlay then overlay:delete(); overlay = nil end
+  modal:exit()
+end
+
+local function restartTimer()
+  if closeTimer then closeTimer:stop() end
+  closeTimer = hs.timer.doAfter(AUTO_CLOSE, hide)
+end
+
+local function show()
+  local data = readFile(KEYS_JSON)
+  local page = readFile(HTML)
+  if not data or not page then
+    hs.alert.show("Building key list… try again in a second")
+    regenerate()
+    return
+  end
+  local front = hs.application.frontmostApplication()
+  local bundle = front and front:bundleID() or ""
+  local layer = (bundle == "net.kovidgoyal.kitty") and "tmux" or "aerospace"
+
+  page = page:gsub("__KEYS__", function() return data end):gsub("__LAYER__", layer)
+
+  local screen = hs.screen.mainScreen():frame()
+  local w, h = math.min(1320, screen.w - 60), math.min(700, screen.h - 80)
+  local rect = hs.geometry.rect(screen.x + (screen.w - w) / 2, screen.y + (screen.h - h) / 2, w, h)
+
+  overlay = hs.webview.new(rect)
+    :windowStyle({ "borderless", "nonactivating" })
+    :level(hs.drawing.windowLevels.overlay)
+    :transparent(true)
+    :allowTextEntry(false)
+    :html(page)
+    :show()
+  modal:enter()
+  restartTimer()
+end
+
+modal:bind({}, "escape", hide)
+for i, name in ipairs(LAYERS) do
+  modal:bind({}, tostring(i), function()
+    if overlay then
+      overlay:evaluateJavaScript(string.format("setLayer(%q)", name))
+      restartTimer()
+    end
+  end)
+end
+
+function keysOverlayIsOpen() return overlay ~= nil end
+
+function toggleKeysOverlay()
+  if overlay then hide() else show() end
+end
+hs.hotkey.bind({ "ctrl", "alt" }, "/", toggleKeysOverlay)
+
+-- Twitch picker (ctrl+alt+t) and see-through overlay: see twitch.lua
+twitch = require("twitch")
+
+-- Keep keys.json fresh: rebuild whenever one of the configs changes.
+local watched = {
+  HOME .. "/dotfiles/kitty/.config/kitty/",
+  HOME .. "/dotfiles/tmux/",
+  HOME .. "/dotfiles/aerospace/.config/aerospace/",
+  HOME .. "/dotfiles/yazi/.config/yazi/",
+  HOME .. "/dotfiles/hammerspoon/.hammerspoon/",
+}
+watchers = {}
+for _, dir in ipairs(watched) do
+  table.insert(watchers, hs.pathwatcher.new(dir, function() regenerate() end):start())
+end
+
+-- Reload this file automatically when it changes.
+configWatcher = hs.pathwatcher.new(HOME .. "/.hammerspoon/", function(files)
+  for _, f in ipairs(files) do
+    if f:sub(-4) == ".lua" then hs.reload(); return end
+  end
+end):start()
+
+regenerate()
+hs.alert.show("Keyboard overlay ready: ctrl+alt+/", 1.5)

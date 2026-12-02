@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# p — fuzzy-pick a project and open its tmux workspace (see `dev`).
+# Lists ~/Work project folders plus your most-used zoxide folders. Preview: README or file tree.
+#   p            pick, then open with dev
+#   p --print    just print the chosen path (used by scripts)
+#   p --kitty    from kitty's cmd+o overlay: switch the tmux client you were using to the project
+set -uo pipefail
+export PATH="/opt/homebrew/bin:$HOME/dotfiles/bin:$PATH"
+
+list() {
+  local W="$HOME/Work"
+  for d in "$W"/Projects/* "$W"/Projects/YouTube/* "$W"/Projects/YouTube/series/* \
+           "$W"/SIT/* "$W"/Setup/* "$W"/Personal/* "$W"/Ideas/*; do
+    [[ -d $d && $(basename "$d") != series && $(basename "$d") != YouTube ]] && echo "$d"
+  done
+  command -v zoxide >/dev/null && zoxide query -l 2>/dev/null | head -40
+}
+
+pick=$(list | awk '!seen[$0]++' | sed "s|^$HOME|~|" | fzf \
+  --prompt='project> ' --height=100% --layout=reverse --border=rounded \
+  --header='enter: open workspace   ctrl-y: just cd (print path)' \
+  --expect=ctrl-y \
+  --preview 'd={}; d="${d/#\~/$HOME}"; f=$(find "$d" -maxdepth 1 -iname "readme*" -type f 2>/dev/null | head -1);
+             if [[ -n $f ]]; then bat --color=always --style=plain --line-range=:80 "$f";
+             else eza --tree --level=2 --icons --color=always "$d" | head -80; fi' \
+  --preview-window='right,55%') || exit 0
+
+key=$(head -1 <<<"$pick"); dir=$(tail -1 <<<"$pick"); dir="${dir/#\~/$HOME}"
+[[ -z $dir ]] && exit 0
+
+if [[ ${1:-} == --print || $key == ctrl-y ]]; then echo "$dir"; exit 0; fi
+if [[ ${1:-} == --kitty ]]; then
+  session=$(dev --detach "$dir")
+  client=$(tmux list-clients -F '#{client_activity} #{client_name}' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2)
+  if [[ -n $client ]]; then exec tmux switch-client -c "$client" -t "=$session"; fi
+  exec tmux attach-session -t "=$session"   # no tmux on screen: show it in this window
+fi
+exec dev "$dir"
