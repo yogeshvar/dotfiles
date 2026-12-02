@@ -17,7 +17,7 @@ local cpu = sbar.add("graph", "widgets.cpu" , 42, {
   },
   icon = { string = icons.cpu },
   label = {
-    string = "cpu ??%",
+    string = "負荷 ??%",   -- 負荷 = load
     font = {
       family = settings.font.numbers,
       style = settings.font.style_map["Bold"],
@@ -49,7 +49,7 @@ cpu:subscribe("cpu_update", function(env)
 
   cpu:set({
     graph = { color = color },
-    label = "cpu " .. env.total_load .. "%",
+    label = "負荷 " .. env.total_load .. "%",
   })
 end)
 
