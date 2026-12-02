@@ -6,7 +6,7 @@ local app_icons = require("helpers.app_icons")
 -- Workspaces come from AeroSpace (aerospace.toml fires aerospace_workspace_change).
 -- Items are plain "item"s named space.N so menus.lua can still toggle /space\..*/.
 local AEROSPACE = "/opt/homebrew/bin/aerospace"
-local space_labels = { "一", "二", "三", "四", "五" }
+local space_labels = { "一", "二", "三", "四", "五", "六", "七", "八", "九" }   -- Japanese kanji numerals
 local WORKSPACES = 9
 
 sbar.add("event", "aerospace_workspace_change")
@@ -14,14 +14,12 @@ sbar.add("event", "aerospace_workspace_change")
 local spaces = {}
 local brackets = {}
 
+-- The focused workspace gets a purple kanji on a lighter tile inside the island.
 local function set_selected(i, selected)
   spaces[i]:set({
     icon = { highlight = selected },
     label = { highlight = selected },
-    background = { border_color = selected and colors.black or colors.bg2 },
-  })
-  brackets[i]:set({
-    background = { border_color = selected and colors.grey or colors.bg2 },
+    background = { color = selected and colors.bg2 or colors.transparent },
   })
 end
 
@@ -56,13 +54,13 @@ for i = 1, WORKSPACES, 1 do
     icon = {
       font = { family = settings.font.numbers },
       string = space_labels[i] or tostring(i),
-      padding_left = 15,
-      padding_right = 8,
-      color = colors.white,
-      highlight_color = colors.red,
+      padding_left = 10,
+      padding_right = 6,
+      color = colors.grey,
+      highlight_color = colors.magenta,
     },
     label = {
-      padding_right = 20,
+      padding_right = 12,
       color = colors.grey,
       highlight_color = colors.white,
       font = "sketchybar-app-font:Regular:16.0",
@@ -71,32 +69,30 @@ for i = 1, WORKSPACES, 1 do
     padding_right = 1,
     padding_left = 1,
     background = {
-      color = colors.bg1,
-      border_width = 1,
-      height = 26,
-      border_color = colors.black,
+      color = colors.transparent,
+      border_width = 0,
+      height = 24,
+      corner_radius = 8,
     },
   })
   spaces[i] = space
-
-  brackets[i] = sbar.add("bracket", { space.name }, {
-    background = {
-      color = colors.transparent,
-      border_color = colors.bg2,
-      height = 28,
-      border_width = 2,
-    },
-  })
-
-  sbar.add("item", "space.padding." .. i, {
-    script = "",
-    width = settings.group_paddings,
-  })
 
   space:subscribe("mouse.clicked", function(_)
     sbar.exec(AEROSPACE .. " workspace " .. i)
   end)
 end
+
+-- All workspaces share one island.
+local space_names = {}
+for i = 1, WORKSPACES do space_names[i] = "space." .. i end
+sbar.add("bracket", "spaces.island", space_names, {
+  background = {
+    color = colors.island,
+    height = 30,
+    border_color = colors.island_border,
+    border_width = 1,
+  },
+})
 
 local space_observer = sbar.add("item", { drawing = false, updates = true })
 
@@ -115,7 +111,9 @@ space_observer:subscribe({ "front_app_switched", "space_windows_change", "system
   end)
 end)
 
+-- Hidden in the floating-islands look; clicking the app name does the same swap.
 local spaces_indicator = sbar.add("item", {
+  drawing = false,
   padding_left = -3,
   padding_right = 0,
   icon = {

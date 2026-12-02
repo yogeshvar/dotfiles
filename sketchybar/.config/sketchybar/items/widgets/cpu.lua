@@ -59,7 +59,7 @@ end)
 
 -- Background around the cpu item
 sbar.add("bracket", "widgets.cpu.bracket", { cpu.name }, {
-  background = { color = colors.bg1 }
+  background = { color = colors.island, border_color = colors.island_border, border_width = 1, height = 30 }
 })
 
 -- Background around the cpu item

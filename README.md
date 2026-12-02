@@ -71,6 +71,16 @@ The **overlay** is a see-through picture-in-picture player that floats above eve
 | `ctrl+alt+m` · `ctrl+alt+x` | mute · close |
 | `ctrl+alt+return` | swap: overlay → full mpv, or what mpv is playing → overlay |
 
+## Rice
+
+One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starship, yazi, qutebrowser, sketchybar, Hammerspoon, borders), plus a Japanese touch.
+
+- **Top bar** (sketchybar): transparent "floating islands" — Apple menu, workspaces (kanji 一 … 九, focused one in purple), current app, and one pill per widget. Clock shows the date in Japanese: 12月2日 (水).
+- **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
+- **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
+- **Wallpaper**: `wallpaper/make-wallpaper.py` draws it (Mt Fuji, synthwave sun, 静かな夜) at any size: `wallpaper/make-wallpaper.py 3456 2234`.
+- **macOS**: purple accent and highlight colour (`macos/defaults.sh`).
+
 ## Why AeroSpace, not yabai
 
 On macOS 27 (Golden Gate) stock yabai can't create spaces, and the full feature set needs SIP partly disabled. AeroSpace keeps its own virtual workspaces, needs no SIP changes and only Accessibility permission. The old yabai/skhd configs are in git history (before branch `feat/keyboard-first`) if you ever want them back.

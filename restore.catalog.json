@@ -1080,6 +1080,20 @@
    "default": true
   },
   {
+   "id": "wallpaper",
+   "group": "Dotfiles",
+   "label": "wallpaper (Dracula quiet night)",
+   "kind": "shell",
+   "desc": "Draws the Dracula Mt Fuji wallpaper for this screen size and sets it on every desktop",
+   "cmd": "~/dotfiles/wallpaper/make-wallpaper.py && osascript -e 'tell application \"System Events\" to tell every desktop to set picture to POSIX file \"'\"$HOME\"'/Pictures/wallpapers/dracula-quiet-night.png\"'",
+   "check": "test -f ~/Pictures/wallpapers/dracula-quiet-night.png",
+   "requires": [
+    "brew:uv"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "stow:mpv",
    "group": "Dotfiles",
    "label": "mpv",

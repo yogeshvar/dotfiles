@@ -76,6 +76,10 @@ launchctl bootstrap "gui/$(id -u)" "$plist"
 say "Restarting Dock, Finder, SystemUIServer"
 killall Dock Finder SystemUIServer 2>/dev/null || true
 
+# Purple accent + highlight to match the Dracula rice (apps pick it up when restarted)
+defaults write -g AppleAccentColor -int 5
+defaults write -g AppleHighlightColor -string "0.968627 0.831373 1.000000 Purple"
+
 cat <<'MSG'
 
 Done. Still manual:
