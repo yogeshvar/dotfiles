@@ -3,6 +3,8 @@
 
     finance-notes              rebuild Finance/ notes (Dashboard, Budget, Months, Net worth, Subscriptions)
     finance-notes --remind     also notify about subscriptions renewing within 3 days
+    finance-notes --remind --since 2026-11-30T21:00
+                               …and about renewals since then (catch-up after the Mac was off)
     finance-notes add 12.50 food lunch with friends     (same as: spend 12.50 food lunch …)
 
 Reads ~/Work/Personal/finance/data/*.csv (made by that repo's tools/build.sh from bank
@@ -125,7 +127,7 @@ def add_entry(args):
 
 
 # ── notes ────────────────────────────────────────────────────────────────────
-def build(remind=False):
+def build(remind=False, since=None):
     budget = rows("budget.csv")
     target = {r["area"]: float(r["target"]) for r in budget}
     need = {r["area"]: r["need"] for r in budget}
@@ -251,23 +253,33 @@ def build(remind=False):
     write(OUT / "Dashboard.md", "\n".join(l for l in lines if l is not None))
 
     if remind:
-        notify_renewals(active)
+        notify_renewals(active, since)
     print(f"finance notes: {len(months)} months, {len(networth)} accounts, {len(active)} subscriptions")
 
 
-def notify_renewals(active):
+def notify_renewals(active, since=None):
+    """Notify once per charge: renewals in the next 3 days, plus (with since) any since then."""
     done = json.load(open(REMINDED)) if REMINDED.exists() else {}
+    start = since.date() if since else TODAY
     for r in active:
-        n = r.get("next")
-        if not n or not (TODAY <= n <= TODAY + timedelta(days=3)):
+        try:
+            d = datetime.strptime(r["last_charged"], "%Y-%m-%d").date()
+        except ValueError:
             continue
-        key = f"{r['name']}|{n}"
-        if key in done:
-            continue
-        when = "today" if n == TODAY else ("tomorrow" if n == TODAY + timedelta(days=1) else n.strftime("on %a %d %b"))
-        msg = f"{r['name']} renews {when}: {money(float(r['monthly_cost'] or 0), True)} ({r['paid_with']})"
-        subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Subscription renewal"'], check=False)
-        done[key] = TODAY.isoformat()
+        while d <= TODAY + timedelta(days=3):
+            if d > start or (d >= TODAY and d >= start):
+                key = f"{r['name']}|{d}"
+                if key not in done:
+                    cost = money(float(r["monthly_cost"] or 0), True)
+                    if d < TODAY:
+                        msg = f"{r['name']} renewed {d:%a %d %b}: {cost} ({r['paid_with']})"
+                    else:
+                        when = "today" if d == TODAY else ("tomorrow" if d == TODAY + timedelta(days=1) else d.strftime("on %a %d %b"))
+                        msg = f"{r['name']} renews {when}: {cost} ({r['paid_with']})"
+                    subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Subscription"'], check=False)
+                    print(f"reminded: {msg}")
+                    done[key] = TODAY.isoformat()
+            d = add_month(d)
     REMINDED.parent.mkdir(parents=True, exist_ok=True)
     json.dump(done, open(REMINDED, "w"))
 
@@ -277,4 +289,5 @@ if __name__ == "__main__":
     if a and a[0] == "add":
         add_entry(a[1:])
     else:
-        build(remind="--remind" in a)
+        since = datetime.fromisoformat(a[a.index("--since") + 1]) if "--since" in a else None
+        build(remind="--remind" in a, since=since)

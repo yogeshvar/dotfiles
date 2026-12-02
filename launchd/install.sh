@@ -2,20 +2,19 @@
 #
 # launchd/install.sh — background jobs for the Obsidian second brain. Safe to re-run.
 #
-#   com.user.chat-notes     every 30 min   summarize finished Claude/Grok chats into the vault
-#   com.user.vault-sync     every 15 min   commit + push the vault (Finance/ encrypted)
-#   com.user.finance-notes  08:00 daily, and when a statement lands
-#                                          rebuild the finance data, then the Finance notes
+#   com.user.brain-daily   21:00, at login, and an hourly "is it due?" check
+#                          chats + money + sync once a day; catches up after sleep or shutdown
+#   com.user.vault-sync    every hour      commit + push the vault (Finance/ encrypted)
 #
-#   launchd/install.sh            install / update all three
+#   launchd/install.sh            install / update both
 #   launchd/install.sh remove     unload and delete them
 # Logs: ~/.cache/<job>/log
 
 set -euo pipefail
 AGENTS="$HOME/Library/LaunchAgents"
 BIN="$HOME/dotfiles/bin"
-FIN="$HOME/Work/Personal/finance"
-JOBS=(chat-notes vault-sync finance-notes)
+JOBS=(brain-daily vault-sync)
+OLD=(chat-notes finance-notes)   # earlier separate jobs, replaced by brain-daily
 PATHS="/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 unload() { launchctl bootout "gui/$(id -u)" "$AGENTS/com.user.$1.plist" 2>/dev/null || true; }
@@ -26,6 +25,7 @@ if [[ "${1:-}" == "remove" ]]; then
 fi
 
 mkdir -p "$AGENTS"
+for j in "${OLD[@]}"; do unload "$j"; rm -f "$AGENTS/com.user.$j.plist"; done
 
 # write_plist <job> <program-arguments xml> <schedule xml>
 write_plist() {
@@ -51,25 +51,20 @@ $3
 EOF
 }
 
-write_plist chat-notes "<string>$BIN/chat-notes</string>" \
-  "  <key>StartInterval</key><integer>1800</integer>"
-
 # The vault is in ~/Documents, which macOS only lets some programs read from the background.
 # bash and git started by launchd are refused ("Operation not permitted"); started from
-# Homebrew's python they're allowed, so vault-sync runs as python's child.
-write_plist vault-sync "<string>/opt/homebrew/bin/python3</string><string>-c</string><string>import subprocess, sys; sys.exit(subprocess.call(['$BIN/vault-sync']))</string>" \
-  "  <key>StartInterval</key><integer>900</integer>"
+# Homebrew's python they're allowed, so both jobs run as python (or python's children).
+PY=/opt/homebrew/bin/python3
 
-watch=""
-if [[ -d "$FIN/statements" ]]; then
-  watch="<string>$FIN/statements</string>"
-  for d in "$FIN"/statements/*/; do watch+="<string>${d%/}</string>"; done
-fi
-write_plist finance-notes \
-  "<string>/bin/zsh</string><string>-c</string><string>'$FIN/tools/build.sh' &gt;/dev/null &amp;&amp; '$BIN/finance-notes' --remind</string>" \
-  "  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>0</integer></dict>
-  <key>WatchPaths</key><array>$watch</array>
-  <key>ThrottleInterval</key><integer>120</integer>"
+# 21:00 daily (launchd runs it at wake if the Mac slept through 21:00), at login (in case
+# it was off), and hourly; brain-daily itself decides whether a run is due.
+write_plist brain-daily "<string>$PY</string><string>$BIN/brain-daily</string>" \
+  "  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>"
+
+write_plist vault-sync "<string>$PY</string><string>-c</string><string>import subprocess, sys; sys.exit(subprocess.call(['$BIN/vault-sync']))</string>" \
+  "  <key>StartInterval</key><integer>3600</integer>"
 
 for j in "${JOBS[@]}"; do
   plutil -lint -s "$AGENTS/com.user.$j.plist"

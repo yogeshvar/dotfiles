@@ -3,7 +3,7 @@
 
     chat-notes                 summarize finished sessions (at most 12 per run, newest first)
     chat-notes --dry-run       list what would be summarized
-    chat-notes --limit 3       change the per-run limit
+    chat-notes --limit 3       change the per-run limit (0 = no limit; brain-daily uses 0)
     chat-notes <file.jsonl>    summarize one session now (Claude .jsonl or Grok chat_history.jsonl)
 
 Runs every 30 min from launchd (com.user.chat-notes). A session counts as finished
@@ -398,7 +398,7 @@ def main():
     dry = "--dry-run" in args
     limit = 12
     if "--limit" in args:
-        limit = int(args[args.index("--limit") + 1])
+        limit = int(args[args.index("--limit") + 1]) or 10**9
     only = [a for a in args if a.endswith(".jsonl")]
 
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -425,11 +425,9 @@ def main():
         todo.append((st.st_mtime, f, st.st_size))
     todo.sort(reverse=True)
 
-    done = 0
+    done = failed = waiting = 0
     days = set()
     for mtime, f, size in todo:
-        if done >= limit:
-            break
         s = read_session(f)
         project, client = project_of(s["cwd"]), is_client(s["cwd"])
         prompts = sum(1 for w, _ in s["turns"] if w == "You")
@@ -442,10 +440,14 @@ def main():
         if skip:
             state["sessions"][f] = {"size": size, "skip": skip}
             continue
+        if done >= limit:
+            waiting += 1                                       # real chat, left for the next run
+            continue
         try:
             body = summarize(s, project, client)
         except Exception as e:  # noqa: BLE001 — log and retry next run
             print(f"failed: {f}: {e}", file=sys.stderr)
+            failed += 1
             continue
         old = (state["sessions"].get(f) or {}).get("note")
         note, title, day = write_note(s, project, client, body)
@@ -464,9 +466,9 @@ def main():
         for day in days:
             write_daily(state, day)
         json.dump(state, open(STATE, "w"), indent=1)
-        left = sum(1 for _, f, size in todo if (state["sessions"].get(f) or {}).get("size") != size)
-        if done or left:
-            print(f"{done} summarized, {left} left for the next runs")
+        if done or waiting or failed:
+            print(f"{done} summarized, {waiting} waiting for the next run, {failed} failed")
+        print(f"CHAT_NOTES done={done} waiting={waiting} failed={failed}")   # read by brain-daily
 
 
 if __name__ == "__main__":

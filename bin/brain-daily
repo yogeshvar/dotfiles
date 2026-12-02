@@ -1,0 +1,166 @@
+#!/opt/homebrew/bin/python3
+"""brain-daily — the once-a-day run for the Obsidian second brain (21:00), with catch-up.
+
+    brain-daily            run if one is due (the last 21:00 hasn't been handled yet)
+    brain-daily --force    run now anyway
+    brain-daily --status   show the last runs and whether one is due
+
+launchd (com.user.brain-daily) starts it at 21:00, at login and every hour; if the Mac was
+asleep or off at 21:00, the next trigger finds the run due and catches up on everything
+since the last successful run. Steps, each with its own "last done" stamp so a failed
+step is retried on the next trigger without redoing the others:
+
+  chats  chat-notes --limit 0   every chat that finished since last time
+  money  finance repo tools/build.sh, then finance-notes --remind --since <last money run>
+  sync   vault-sync             commit + push the vault
+
+One line per run is appended to ~/.cache/brain-daily/runs.tsv (read by `vault`).
+"""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+HOME = Path.home()
+BIN = HOME / "dotfiles/bin"
+FIN = HOME / "Work/Personal/finance"
+CACHE = HOME / ".cache/brain-daily"
+STATE = CACHE / "state.json"
+RUNS = CACHE / "runs.tsv"
+RUN_AT = (21, 0)
+STEPS = ("chats", "money", "sync")
+
+
+def now():
+    return datetime.now().replace(microsecond=0)
+
+
+def last_slot(t):
+    """The most recent 21:00 at or before t."""
+    slot = t.replace(hour=RUN_AT[0], minute=RUN_AT[1], second=0)
+    return slot if t >= slot else slot - timedelta(days=1)
+
+
+def load():
+    return json.load(open(STATE)) if STATE.exists() else {}
+
+
+def stamp(state, step):
+    v = state.get(step)
+    return datetime.fromisoformat(v) if v else None
+
+
+def due_steps(state, t):
+    slot = last_slot(t)
+    return [s for s in STEPS if not stamp(state, s) or stamp(state, s) < slot]
+
+
+def notify(msg):
+    print(f"notify: {msg}")
+    subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Second brain"'], check=False)
+
+
+def run(cmd, timeout, quiet=False):
+    env = dict(os.environ, PATH=f"{os.environ.get('PATH', '')}:/opt/homebrew/bin:{HOME}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+    if not quiet:                       # the finance build prints totals; keep them out of the log
+        sys.stdout.write(r.stdout)
+    sys.stderr.write(r.stderr)
+    return r
+
+
+def ago(t):
+    return t.strftime("%a %H:%M") if t else "never"
+
+
+def status():
+    state, t = load(), now()
+    due = due_steps(state, t)
+    print(f"daily run at {RUN_AT[0]:02d}:{RUN_AT[1]:02d}; last 21:00 slot {last_slot(t):%a %d %b %H:%M}")
+    for s in STEPS:
+        print(f"  {s:6} last done {ago(stamp(state, s))}{'  (due)' if s in due else ''}")
+    if RUNS.exists():
+        print("recent runs:")
+        for line in RUNS.read_text().splitlines()[-5:]:
+            c = line.split("\t")
+            print(f"  {c[1]} {c[2]}  {c[5]}" + (f"  (caught up from {c[4]})" if c[4] != "-" else ""))
+
+
+def main():
+    args = sys.argv[1:]
+    if "--status" in args:
+        return status()
+    CACHE.mkdir(parents=True, exist_ok=True)
+    lock = open(CACHE / "lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("brain-daily is already running"); return
+
+    state, t = load(), now()
+    steps = list(STEPS) if "--force" in args else due_steps(state, t)
+    if not steps:
+        return                                                 # nothing due: the common case
+    trigger = "forced" if "--force" in args else os.environ.get("BRAIN_TRIGGER", "launchd")
+    since = min((stamp(state, s) for s in steps if stamp(state, s)), default=None)
+    print(f"{t:%Y-%m-%d %H:%M} run ({trigger}): {', '.join(steps)}; catching up from {ago(since)}")
+
+    result = {}
+    if "chats" in steps:
+        try:
+            r = run([str(BIN / "chat-notes"), "--limit", "0"], timeout=3 * 3600)
+            m = re.search(r"CHAT_NOTES done=(\d+) waiting=(\d+) failed=(\d+)", r.stdout)
+            ok = r.returncode == 0 and m and m[3] == "0"
+            result["chats"] = f"{m[1] if m else '?'} chats" + ("" if ok else " (some failed)")
+            if ok:
+                state["chats"] = t.isoformat()
+        except Exception as e:  # noqa: BLE001
+            print(f"chats failed: {e}", file=sys.stderr); result["chats"] = "chats failed"
+
+    if "money" in steps:
+        try:
+            ok = True
+            if (FIN / "tools/build.sh").exists():
+                ok = run(["/bin/zsh", str(FIN / "tools/build.sh")], timeout=1800, quiet=True).returncode == 0
+            cmd = [str(BIN / "finance-notes"), "--remind"]
+            if stamp(state, "money"):
+                cmd += ["--since", stamp(state, "money").isoformat()]
+            ok = ok and run(cmd, timeout=600).returncode == 0
+            result["money"] = "money ✓" if ok else "money failed"
+            if ok:
+                state["money"] = t.isoformat()
+        except Exception as e:  # noqa: BLE001
+            print(f"money failed: {e}", file=sys.stderr); result["money"] = "money failed"
+
+    # save before syncing, so a sync failure doesn't redo chats/money
+    json.dump(state, open(STATE, "w"), indent=1)
+
+    if "sync" in steps:
+        try:
+            r = run([str(BIN / "vault-sync")], timeout=600)
+            ok = r.returncode == 0 and "pull failed" not in r.stdout and "push failed" not in r.stdout
+            result["sync"] = "pushed" if ok else "sync failed"
+            if ok:
+                state["sync"] = t.isoformat()
+        except Exception as e:  # noqa: BLE001
+            print(f"sync failed: {e}", file=sys.stderr); result["sync"] = "sync failed"
+    json.dump(state, open(STATE, "w"), indent=1)
+
+    summary = " · ".join(result[s] for s in STEPS if s in result)
+    caught = f"caught up from {ago(since)}" if since and since < last_slot(t) - timedelta(hours=1) else ""
+    with open(RUNS, "a") as f:
+        # epoch, day, time, trigger, caught-up-from, summary (bin/vault reads this with awk)
+        f.write(f"{int(t.timestamp())}\t{t:%a %d %b}\t{t:%H:%M}\t{trigger}\t"
+                f"{since.strftime('%a %d %b %H:%M') if since and caught else '-'}\t{summary}\n")
+    failed = [s for s in result if "failed" in result[s]]
+    notify(("Brain run: " + ", ".join(failed) + " failed, will retry. " if failed else "Brain updated: ")
+           + summary + (f" ({caught})" if caught else ""))
+    print("done: " + summary)
+
+
+if __name__ == "__main__":
+    main()

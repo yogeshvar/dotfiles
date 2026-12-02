@@ -1488,9 +1488,9 @@
    "group": "macOS",
    "label": "Second-brain background jobs",
    "kind": "shell",
-   "desc": "chat-notes (every 30 min), vault-sync (every 15 min), finance-notes (daily + new statements)",
+   "desc": "brain-daily (chats + money + sync at 21:00, catches up after sleep/shutdown) and hourly vault-sync",
    "cmd": "~/dotfiles/launchd/install.sh",
-   "check": "launchctl list | grep -q com.user.vault-sync",
+   "check": "launchctl list | grep -q com.user.brain-daily",
    "requires": [
     "brew:git-crypt"
    ],

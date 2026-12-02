@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#
+# vault — what the second brain did and what's on GitHub, at a glance.
+#
+#   vault              status + the last 3 days
+#   vault log [days]   longer timeline (default 7)
+#   vault run          run the daily chats + money + sync now (brain-daily --force)
+#   vault sync         commit + push now (vault-sync)
+#   vault open         open Home in Obsidian
+#
+# Timeline:  ● daily run   ↑ commit on GitHub   ○ commit only on this Mac   🔒 encrypted files
+# Plain bash + awk; git does the work, so it's instant.
+
+set -uo pipefail
+V="${VAULT:-$HOME/Documents/Obsidian Vault}"
+RUNS="$HOME/.cache/brain-daily/runs.tsv"
+BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ -t 1 ]]; then
+  P=$'\033[38;2;189;147;249m' K=$'\033[38;2;255;121;198m' G=$'\033[38;2;80;250;123m' Y=$'\033[38;2;241;250;140m'
+  C=$'\033[38;2;139;233;253m' D=$'\033[38;2;98;114;164m' R=$'\033[38;2;255;85;85m' B=$'\033[1m' N=$'\033[0m'
+else
+  P= K= G= Y= C= D= R= B= N=
+fi
+
+cd "$V" 2>/dev/null || { echo "no vault at $V" >&2; exit 1; }
+
+read -r NOW HOUR < <(date '+%s %H')
+
+rel() {  # seconds -> "12 min ago"
+  local s=$(( NOW - $1 ))
+  if   (( s < 90 ));    then echo "just now"
+  elif (( s < 5400 ));  then echo "$(( s / 60 )) min ago"
+  elif (( s < 129600 )); then echo "$(( s / 3600 )) h ago"
+  else echo "$(( s / 86400 )) days ago"; fi
+}
+
+header() {
+  local next last_push unpushed changed
+  if (( 10#$HOUR < 21 )); then next="today 21:00"; else next="tomorrow 21:00"; fi
+  echo "${B}${P}vault${N}  ${D}${V/#$HOME/~}${N}"
+  if [[ -s "$RUNS" ]]; then
+    IFS=$'\t' read -r _ day time _ from summary < <(tail -1 "$RUNS")
+    printf "  ${C}%-10s${N} %s ${D}· last %s %s: %s%s${N}\n" "next run" "$next" "$day" "$time" "$summary" \
+      "$([[ $from != - ]] && echo " (caught up from $from)")"
+  else
+    printf "  ${C}%-10s${N} %s ${D}· no daily run yet${N}\n" "next run" "$next"
+  fi
+  last_push=$(git log -1 --format=%ct '@{u}' 2>/dev/null)
+  unpushed=$(git rev-list --count '@{u}..HEAD' 2>/dev/null || echo "?")
+  changed=$(git status --porcelain 2>/dev/null | awk 'END {print NR}')
+  printf "  ${C}%-10s${N} %s ${D}·${N} %s ${D}·${N} %s\n" "last push" \
+    "${last_push:+$(rel "$last_push")}" \
+    "$([[ $unpushed == 0 ]] && echo "${G}nothing unpushed${N}" || echo "${Y}$unpushed unpushed${N}")" \
+    "$([[ $changed == 0 ]] && echo "${D}no changes${N}" || echo "${Y}$changed file$([[ $changed == 1 ]] || echo s) changed now${N}")"
+  echo
+}
+
+timeline() {
+  local days="$1" since pushed
+  since=$(( NOW - days * 86400 ))
+  pushed=" $(git rev-list --since="$days days ago" '@{u}' 2>/dev/null | cut -c1-7 | tr '\n' ' ') "
+  {
+    # commits: epoch, day, time, kind, text
+    git -c core.quotePath=false log --since="$days days ago" --date=format:'%a %d %b %H:%M' \
+        --format=$'\x01%ct\t%cd\t%h' --name-only |
+      awk -v pushed="$pushed" -F'\t' '
+        function flush(   out, k, n) {
+          if (!epoch) return
+          out = ""; n = 0
+          for (k in cnt) { n += cnt[k]; out = out sprintf("%s %d%s · ", k, cnt[k], (k == "Finance" ? "🔒" : "")) }
+          sub(/ · $/, "", out)
+          kind = index(pushed, " " hash " ") ? "push" : "local"
+          printf "%s\t%s\t%s\t%s\t%d file%s\t%s\n", epoch, day, time, kind, n, (n == 1 ? "" : "s"), out
+          delete cnt
+        }
+        /^\x01/ { flush(); sub(/^\x01/, ""); epoch = $1; day = substr($2, 1, 10); time = substr($2, 12, 5); hash = $3; next }
+        NF { split($0, p, "/"); top = (p[2] == "" ? "other" : p[1]); if (top ~ /^\./) top = "settings"; cnt[top]++ }
+        END { flush() }'
+    # daily runs
+    if [[ -s "$RUNS" ]]; then
+      awk -F'\t' -v since="$since" '$1 >= since {
+        printf "%s\t%s\t%s\tdaily\t%s\t%s\n", $1, $2, $3, $6, ($5 != "-" ? "caught up from " $5 : "") }' "$RUNS"
+    fi
+  } | sort -t$'\t' -k1,1nr -k4,4 |
+    awk -F'\t' -v P="$P" -v K="$K" -v G="$G" -v Y="$Y" -v D="$D" -v R="$R" -v B="$B" -v N="$N" '
+      $2 != last { if (NR > 1) print ""; print B $2 N; last = $2 }
+      $4 == "daily" {
+        col = ($5 ~ /failed/) ? R : P
+        printf "%s●%s %s  %sdaily%s  %s%s\n", col, N, $3, P, N, $5, ($6 != "" ? D "  (" $6 ")" N : "") ; next }
+      $4 == "push"  { printf "%s↑%s %s  %spush %s  %-9s %s%s%s\n", G, N, $3, G, N, $5, D, $6, N; next }
+      $4 == "local" { printf "%s○%s %s  %slocal%s  %-9s %s%s  (not pushed yet)%s\n", Y, N, $3, Y, N, $5, D, $6, N }'
+}
+
+case "${1:-}" in
+  "")     header; timeline 3 ;;
+  log)    header; timeline "${2:-7}" ;;
+  run)    exec "$BIN/brain-daily" --force ;;
+  sync)   "$BIN/vault-sync"; echo; header ;;
+  open)   open "obsidian://open?vault=$(basename "$V" | sed 's/ /%20/g')&file=Home" ;;
+  -h|--help|help) sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *)      echo "unknown: $1 (try: vault help)" >&2; exit 1 ;;
+esac
