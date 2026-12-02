@@ -16,3 +16,4 @@ hosts.yml
 dark-theme.auto.conf
 Github Dark.conf
 kitty-themes/
+__pycache__/

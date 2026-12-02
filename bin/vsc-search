@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# vsc-search <pane-id> — ⌘⇧F in a shell pane: search text across the project as you type
+# (ripgrep + fzf), then open the match in nvim at that line, in that pane.
+export PATH="/opt/homebrew/bin:$HOME/dotfiles/bin:$PATH"
+# The pane to open the file in, and its folder (asked from tmux; the popup was opened from it).
+pane="${1:-$(tmux display-message -p '#{pane_id}')}"
+cd "$(tmux display-message -p -t "$pane" '#{pane_current_path}')" 2>/dev/null || true
+RG='rg --column --line-number --no-heading --color=always --smart-case --hidden -g "!.git" -g "!node_modules" -g "!dist" -g "!build"'
+
+hit=$(: | fzf --ansi --disabled --prompt='search> ' --height=100% --layout=reverse --border=rounded \
+    --bind "start:reload:true" --bind "change:reload:sleep 0.1; $RG {q} || true" \
+    --delimiter=: --preview 'bat --color=always --style=numbers --highlight-line {2} {1}' \
+    --preview-window='right,60%,+{2}+3/3') || exit 0
+
+file=$(cut -d: -f1 <<<"$hit"); line=$(cut -d: -f2 <<<"$hit")
+[[ -n $file ]] && tmux send-keys -t "$pane" "nvim +$line $(printf '%q' "$file")" Enter

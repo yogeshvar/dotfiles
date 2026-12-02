@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# macos/defaults.sh — keyboard-first, low-animation macOS settings.
+# Safe to re-run. Some changes need a log out / reboot to fully apply.
+set -u
+
+say() { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
+w()   { defaults write "$@" || printf '  (skipped: defaults write %s)\n' "$*"; }
+
+say "Keyboard: fast repeat, no accent popup, Tab through every control"
+w -g KeyRepeat -int 2                 # fastest the UI allows is 2 (30ms)
+w -g InitialKeyRepeat -int 15         # delay before repeat starts (225ms)
+w -g ApplePressAndHoldEnabled -bool false   # hold j in nvim = repeat, not é-picker
+w -g AppleKeyboardUIMode -int 2       # Tab moves focus to every button in dialogs
+w -g NSAutomaticSpellingCorrectionEnabled -bool false
+w -g NSAutomaticCapitalizationEnabled -bool false
+w -g NSAutomaticPeriodSubstitutionEnabled -bool false
+w -g NSAutomaticQuoteSubstitutionEnabled -bool false
+w -g NSAutomaticDashSubstitutionEnabled -bool false
+w -g NSAutomaticInlinePredictionEnabled -bool false
+
+say "Speed: kill window/menu animations"
+w -g NSAutomaticWindowAnimationsEnabled -bool false
+w -g NSWindowResizeTime -float 0.001
+w -g NSScrollAnimationEnabled -bool false
+w -g QLPanelAnimationDuration -float 0
+w -g NSWindowShouldDragOnGesture -bool true   # ctrl+cmd + drag moves any window
+w com.apple.universalaccess reduceMotion -bool true 2>/dev/null
+
+say "Menu bar: auto-hide the native one (sketchybar replaces it)"
+w -g _HIHideMenuBar -bool true
+
+say "Dock: hidden, instant, no recents, don't reorder Spaces"
+w com.apple.dock autohide -bool true
+w com.apple.dock autohide-delay -float 0
+w com.apple.dock autohide-time-modifier -float 0
+w com.apple.dock show-recents -bool false
+w com.apple.dock mru-spaces -bool false
+w com.apple.dock launchanim -bool false
+w com.apple.dock expose-animation-duration -float 0.1
+w com.apple.dock expose-group-apps -bool true        # AeroSpace: Mission Control groups by app
+w com.apple.dock mineffect -string scale
+w com.apple.spaces spans-displays -bool false        # AeroSpace: "Displays have separate Spaces" on
+
+say "Finder: show everything, list view, path bar, no .DS_Store on shares"
+w com.apple.finder AppleShowAllFiles -bool true
+w -g AppleShowAllExtensions -bool true
+w com.apple.finder ShowPathbar -bool true
+w com.apple.finder ShowStatusBar -bool true
+w com.apple.finder FXPreferredViewStyle -string Nlsv
+w com.apple.finder FXDefaultSearchScope -string SCcf   # search current folder
+w com.apple.finder FXEnableExtensionChangeWarning -bool false
+w com.apple.finder _FXSortFoldersFirst -bool true
+w com.apple.finder DisableAllAnimations -bool true
+w com.apple.desktopservices DSDontWriteNetworkStores -bool true
+w com.apple.desktopservices DSDontWriteUSBStores -bool true
+
+say "Screenshots: ~/Pictures/Screenshots, png, no shadow"
+mkdir -p "$HOME/Pictures/Screenshots"
+w com.apple.screencapture location -string "$HOME/Pictures/Screenshots"
+w com.apple.screencapture type -string png
+w com.apple.screencapture disable-shadow -bool true
+
+say "Free cmd+space for Raycast (disable Spotlight's shortcut)"
+w com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 64 \
+  "<dict><key>enabled</key><false/><key>value</key><dict><key>parameters</key><array><integer>32</integer><integer>49</integer><integer>1048576</integer></array><key>type</key><string>standard</string></dict></dict>"
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u 2>/dev/null || true
+
+say "Caps Lock -> Control (now, and at every login)"
+here="$(cd "$(dirname "$0")" && pwd)"
+plist="$HOME/Library/LaunchAgents/com.user.capslock-to-control.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+cp "$here/com.user.capslock-to-control.plist" "$plist"
+launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist"
+
+say "Restarting Dock, Finder, SystemUIServer"
+killall Dock Finder SystemUIServer 2>/dev/null || true
+
+cat <<'MSG'
+
+Done. Still manual:
+  • Log out and back in for key-repeat to take full effect.
+  • If "Reduce motion" was skipped: System Settings → Accessibility → Display.
+MSG

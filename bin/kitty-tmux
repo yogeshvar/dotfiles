@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# kitty-tmux — what a new kitty window runs (see kitty/startup.conf).
+# First window attaches the long-lived "main" session; if main is already on
+# screen elsewhere, a fresh session is made instead of mirroring the same one.
+export PATH="/opt/homebrew/bin:$HOME/dotfiles/bin:$PATH"
+
+if ! command -v tmux >/dev/null; then exec "${SHELL:-/bin/zsh}" -l; fi
+
+# Tag this kitty window "in_tmux" so kitty routes VS Code ⌘ keys to tmux (see kitty.conf).
+# tmux also sets/clears it on attach/detach (see .tmux.conf), this just covers the first frame.
+printf '\033]1337;SetUserVar=in_tmux=MQ==\007'
+
+if ! tmux has-session -t main 2>/dev/null; then
+  exec tmux new-session -s main -c "$HOME"
+fi
+
+if [[ "$(tmux display-message -p -t main '#{session_attached}')" == "0" ]]; then
+  exec tmux attach-session -t main
+fi
+
+exec tmux new-session -c "$HOME"

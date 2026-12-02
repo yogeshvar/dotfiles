@@ -1,0 +1,28 @@
+# yazi — terminal file manager. `y` in the shell (cds on exit), prefix y in tmux.
+# h/l = out/in, j/k = move, space = select, y/x/p = copy/cut/paste, ~ = help
+[mgr]
+show_hidden = true
+sort_by = "natural"
+sort_dir_first = true
+linemode = "size"
+
+[opener]
+edit = [{ run = 'nvim "$@"', block = true, desc = "nvim" }]
+open = [{ run = 'open "$@"', desc = "Open (macOS)" }]
+reveal = [{ run = 'open -R "$1"', desc = "Reveal in Finder" }]
+
+[open]
+prepend_rules = [
+  { mime = "text/*", use = ["edit", "reveal"] },
+  { mime = "application/json", use = ["edit", "reveal"] },
+  { mime = "inode/empty", use = ["edit"] },
+]
+
+# Finder-like extras: git status + Finder tag dots next to each file (see init.lua)
+[plugin]
+prepend_fetchers = [
+  { id = "git",    url = "*",  run = "git",    group = "git" },
+  { id = "git",    url = "*/", run = "git",    group = "git" },
+  { id = "mactag", url = "*",  run = "mactag", group = "mactag" },
+  { id = "mactag", url = "*/", run = "mactag", group = "mactag" },
+]
