@@ -5,14 +5,17 @@ local settings = require("settings")
 -- AdGuard for Mac has no AppleScript/CLI and keeps its stats private, so this
 -- checks the real effect: a known ad domain resolves to 0.0.0.0 when AdGuard's
 -- DNS protection is on. Click opens AdGuard (pause/resume it there).
+-- Uses a live lookup (dig), not the macOS DNS cache: the cache keeps the old
+-- "blocked" answer for a while after protection is switched off.
+-- "closed" = the AdGuard app itself isn't running (its system extension stays loaded).
 local PROBE = "doubleclick.net"
-local CHECK = "pgrep -q -f 'com.adguard.mac.adguard' || { echo closed; exit; }; "
-  .. "ip=$(dscacheutil -q host -a name " .. PROBE .. " | awk '/ip_address/{print $2; exit}'); "
-  .. "case \"$ip\" in 0.0.0.0|::|\"\") echo on ;; *) echo off ;; esac"
+local CHECK = "pgrep -xq Adguard || { echo closed; exit; }; "
+  .. "ip=$(/usr/bin/dig +short +time=2 +tries=1 " .. PROBE .. " A | head -1); "
+  .. "case \"$ip\" in 0.0.0.0|\"\") echo on ;; *) echo off ;; esac"
 
 local adguard = sbar.add("item", "widgets.adguard", {
   position = "right",
-  update_freq = 30,
+  update_freq = 10,
   icon = { drawing = false },
   label = {
     string = "●",

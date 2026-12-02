@@ -41,13 +41,6 @@ sbar.add("bracket", { cal.name }, {
 -- Padding item required because of bracket
 sbar.add("item", { position = "right", width = settings.group_paddings })
 
--- Japanese date: 12月2日 (水)
-local WEEKDAYS = { "日", "月", "火", "水", "木", "金", "土" }   -- Sunday first, like os.date("%w")
-
 cal:subscribe({ "forced", "routine", "system_woke" }, function(env)
-  local t = os.date("*t")
-  cal:set({
-    icon = string.format("%d月%d日 (%s)", t.month, t.day, WEEKDAYS[t.wday]),
-    label = os.date("%H:%M"),
-  })
+  cal:set({ icon = os.date("%a. %d %b."), label = os.date("%H:%M") })
 end)
