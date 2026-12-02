@@ -55,6 +55,19 @@
    "default": true
   },
   {
+   "id": "brew:git-crypt",
+   "group": "CLI tools",
+   "label": "git-crypt",
+   "kind": "brew",
+   "name": "git-crypt",
+   "desc": "Encrypts Finance/ in the Obsidian vault repo",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "brew:blueutil",
    "group": "CLI tools",
    "label": "blueutil",
@@ -1469,6 +1482,20 @@
    "requires": [],
    "interactive": true,
    "default": true
+  },
+  {
+   "id": "launchd-agents",
+   "group": "macOS",
+   "label": "Second-brain background jobs",
+   "kind": "shell",
+   "desc": "chat-notes (every 30 min), vault-sync (every 15 min), finance-notes (daily + new statements)",
+   "cmd": "~/dotfiles/launchd/install.sh",
+   "check": "launchctl list | grep -q com.user.vault-sync",
+   "requires": [
+    "brew:git-crypt"
+   ],
+   "interactive": false,
+   "default": true
   }
  ],
  "manual": [
@@ -1476,6 +1503,8 @@
   "Run: gh auth login   (and: vercel login)",
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
   "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
+  "Back up ~/.config/vault/git-crypt.key in your password manager (without it Finance/ can't be decrypted on another machine)",
+  "Obsidian vault: clone yogeshvar/obsidian-vault to ~/Documents/Obsidian Vault, then `git-crypt unlock <key>` (key from your password manager) before vault-sync runs",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
   "Hermes: run `hermes setup` to pick a model provider and add your API key",
   "Terminal apps: `atuin import auto`, `gcalcli init`, `spotify_player authenticate`, `aerc` (account wizard)",

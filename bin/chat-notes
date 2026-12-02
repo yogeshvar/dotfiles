@@ -1,0 +1,473 @@
+#!/opt/homebrew/bin/python3
+"""chat-notes — summarize Claude Code and Grok chats into Obsidian notes.
+
+    chat-notes                 summarize finished sessions (at most 12 per run, newest first)
+    chat-notes --dry-run       list what would be summarized
+    chat-notes --limit 3       change the per-run limit
+    chat-notes <file.jsonl>    summarize one session now (Claude .jsonl or Grok chat_history.jsonl)
+
+Runs every 30 min from launchd (com.user.chat-notes). A session counts as finished
+after 60 min without changes; if you resume it later its note is rebuilt in place.
+
+  Claude:  ~/.claude/projects/*/<id>.jsonl        (skips scripted `claude -p` runs and scheduled tasks)
+  Grok:    ~/.grok/sessions/<cwd>/<id>/chat_history.jsonl + summary.json
+
+Notes go to <vault>/Chats/YYYY/MM/, a list in each day's daily note (Daily/), and a stub
+per project in Projects/. Only your prompts and the assistant's replies are sent to the
+summarizer (Claude Haiku via `claude -p`, no tools, no MCP, nothing saved); tool output
+and reasoning are dropped and secrets masked first. Sessions under ~/Work/SIT get a
+client-safe summary: high level only, no code, data, names, hosts or IDs.
+"""
+import fcntl
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path.home()
+VAULT = Path(os.environ.get("VAULT", HOME / "Documents/Obsidian Vault"))
+CACHE = HOME / ".cache/chat-notes"
+STATE = CACHE / "state.json"
+IDLE = 60 * 60                 # a session is "finished" after this long without changes
+BACKFILL_DAYS = 30             # never-seen sessions older than this are ignored
+MAX_CHARS = 60_000             # transcript sent to the summarizer
+SIT = HOME / "Work/SIT"
+CLAUDE = HOME / ".local/bin/claude"
+
+NOISE = ("<command-", "<local-command", "<system-reminder", "Caveat:", "[Request interrupted",
+         "<user_info>", "<scheduled-task", "<task-notification", "This session is being continued")
+
+
+# ── secrets ──────────────────────────────────────────────────────────────────
+SECRETS = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"), "[private key]"),
+    (re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"), "[aws key]"),
+    (re.compile(r"\b(sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_\w{30,}|gho_\w{30,}"
+                r"|glpat-[\w-]{20,}|xox[abprs]-[\w-]{10,}|AIza[\w-]{35}|ya29\.[\w-]{20,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,})"),
+     "[token]"),
+    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(\s*[=:]\s*)[\"']?[^\s\"',;]{6,}"),
+     r"\1\2[redacted]"),
+    (re.compile(r"(\b[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@"), r"\1[user]:[redacted]@"),
+    (re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"), "[email]"),
+    (re.compile(r"(?<!\d)(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}(?!\d)"), "[phone]"),
+]
+CLIENT = [  # extra pass for client (SIT) sessions
+    (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "[ip]"),
+    (re.compile(r"\bhttps?://\S+"), "[url]"),
+    (re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:com|gov|org|net|io|us|internal|local|aws|cloud)\b"), "[host]"),
+    (re.compile(r"\b\d{12}\b"), "[account id]"),
+    (re.compile(r"\barn:aws:\S+"), "[arn]"),
+]
+
+
+def mask(text, client=False):
+    for rx, sub in SECRETS + (CLIENT if client else []):
+        text = rx.sub(sub, text)
+    return text
+
+
+# ── reading sessions ─────────────────────────────────────────────────────────
+def iso(ts):
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone()
+    except Exception:
+        return None
+
+
+def clean_prompt(text):
+    text = re.sub(r"<system-reminder>[\s\S]*?</system-reminder>", "", text)
+    m = re.search(r"<user_query>([\s\S]*?)</user_query>", text)
+    if m:
+        text = m.group(1)
+    text = text.strip()
+    return "" if not text or text.startswith(NOISE) else text
+
+
+def read_claude(path):
+    s = {"source": "claude", "path": str(path), "id": Path(path).stem, "turns": [], "files": set(),
+         "cwd": None, "start": None, "end": None, "title": None, "skip": None}
+    for line in open(path, errors="replace"):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        t = d.get("type")
+        s["cwd"] = s["cwd"] or d.get("cwd")
+        if d.get("entrypoint", "").startswith("sdk"):
+            s["skip"] = "scripted"
+        if t == "ai-title" and d.get("aiTitle"):
+            s["title"] = d["aiTitle"]
+        if t not in ("user", "assistant") or d.get("isSidechain") or d.get("isMeta"):
+            continue
+        ts = iso(d.get("timestamp", ""))
+        if ts:
+            s["start"] = s["start"] or ts
+            s["end"] = ts
+        content = d.get("message", {}).get("content")
+        if t == "user":
+            if isinstance(content, list):
+                content = "\n".join(x.get("text", "") for x in content if x.get("type") == "text")
+            if isinstance(content, str):
+                if content.lstrip().startswith("<scheduled-task") and not s["turns"]:
+                    s["skip"] = "scheduled task"
+                p = clean_prompt(content)
+                if p:
+                    s["turns"].append(("You", p))
+        else:
+            for x in content if isinstance(content, list) else []:
+                if x.get("type") == "text" and x.get("text", "").strip():
+                    s["turns"].append(("Assistant", x["text"].strip()))
+                elif x.get("type") == "tool_use" and x.get("name") in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+                    fp = (x.get("input") or {}).get("file_path")
+                    if fp:
+                        s["files"].add(fp)
+    return s
+
+
+def read_grok(path):
+    path = Path(path)
+    meta = {}
+    try:
+        meta = json.load(open(path.parent / "summary.json"))
+    except Exception:
+        pass
+    s = {"source": "grok", "path": str(path), "id": path.parent.name, "turns": [], "files": set(),
+         "cwd": (meta.get("info") or {}).get("cwd"), "start": iso(meta.get("created_at", "")),
+         "end": iso(meta.get("last_active_at") or meta.get("updated_at") or ""),
+         "title": meta.get("generated_title") or meta.get("session_summary"), "skip": None}
+    agent = meta.get("agent_name") or ""
+    if agent and not agent.startswith("grok"):
+        s["skip"] = "sub-agent"     # research helpers Grok spawned; the main chat covers them
+    for line in open(path, errors="replace"):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        c = d.get("content")
+        if d.get("type") == "user" and not d.get("synthetic_reason"):
+            if isinstance(c, list):
+                c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict))
+            p = clean_prompt(c or "")
+            if p:
+                s["turns"].append(("You", p))
+        elif d.get("type") == "assistant":
+            if isinstance(c, str) and c.strip():
+                s["turns"].append(("Assistant", c.strip()))
+            for tc in d.get("tool_calls") or []:
+                if tc.get("name") in ("edit_file", "write_file", "search_replace", "create_file", "write"):
+                    try:
+                        a = json.loads(tc.get("arguments") or "{}")
+                    except ValueError:
+                        a = {}
+                    fp = a.get("target_file") or a.get("file_path") or a.get("path")
+                    if fp:
+                        s["files"].add(fp)
+    if s["start"] is None:
+        s["start"] = s["end"] = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+    return s
+
+
+def read_session(path):
+    return read_grok(path) if path.endswith("chat_history.jsonl") else read_claude(path)
+
+
+def candidates():
+    files = glob.glob(str(HOME / ".claude/projects/*/*.jsonl"))
+    files += glob.glob(str(HOME / ".grok/sessions/*/*/chat_history.jsonl"))
+    return files
+
+
+# ── project names ────────────────────────────────────────────────────────────
+def project_of(cwd):
+    if not cwd:
+        return "misc"
+    p = Path(cwd)
+    if p == HOME:
+        return "home"
+    if "Application Support/Claude" in cwd:
+        return "claude-desktop"
+    if p == SIT:
+        return "sit"
+    if SIT in p.parents:
+        return "sit-" + p.relative_to(SIT).parts[0].lower()
+    return re.sub(r"[^a-z0-9]+", "-", p.name.lower()).strip("-") or "misc"
+
+
+def is_client(cwd):
+    return bool(cwd) and (Path(cwd) == SIT or SIT in Path(cwd).parents)
+
+
+# ── summarizing ──────────────────────────────────────────────────────────────
+PROMPT = """You write notes for a personal Obsidian second brain. Below is a chat between me \
+(the user) and an AI coding assistant ({source}), in the project "{project}".
+
+Write the note in this exact shape, plain markdown, nothing before or after:
+
+TITLE: <4-8 word title of what this chat was about>
+## Summary
+<2-4 sentences: what I wanted and where it ended up>
+## What got done
+- <concrete outcomes, one per line; "Nothing finished" if nothing>
+## Decisions
+- <choices made and why, one per line; "None" if none>
+## Open threads
+- <what's left, unanswered questions, next steps; "None" if none>
+
+Rules: write about me in second person ("you"). Be specific and brief. Never include \
+secrets, tokens, passwords, keys or personal contact details. {extra}
+
+<chat>
+{chat}
+</chat>"""
+
+CLIENT_RULES = """This is client work for a government agency. Keep it HIGH LEVEL ONLY: no code, \
+no file or table names, no data values, no people's names, no URLs, hostnames, IPs, \
+account IDs or environment names. Do NOT describe security weaknesses, exposures, \
+missing controls or vulnerabilities, even in general terms; write "security follow-ups \
+remain" instead. Describe the kind of work (e.g. "fixed a failing deployment", \
+"prepared audit material"), not its details."""
+
+
+def condense(s, client):
+    parts = []
+    for who, text in s["turns"]:
+        limit = 2500 if who == "You" else 1500
+        if len(text) > limit:
+            text = text[:limit] + " …"
+        parts.append(f"[{who}]\n{text}")
+    chat = mask("\n\n".join(parts), client)
+    if len(chat) > MAX_CHARS:
+        chat = chat[: MAX_CHARS // 3] + "\n\n[… middle of the chat left out …]\n\n" + chat[-(MAX_CHARS * 2 // 3):]
+    return chat
+
+
+def summarize(s, project, client):
+    prompt = PROMPT.format(source="Claude Code" if s["source"] == "claude" else "Grok",
+                           project=project, chat=condense(s, client),
+                           extra=CLIENT_RULES if client else "")
+    env = dict(os.environ)
+    node_bin = str(Path(os.path.realpath(CLAUDE)).parent)
+    env["PATH"] = f"{node_bin}:/opt/homebrew/bin:/usr/bin:/bin:" + env.get("PATH", "")
+    CACHE.joinpath("work").mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([str(CLAUDE), "-p", "--model", "haiku", "--tools", "", "--no-session-persistence",
+                        "--strict-mcp-config", "--output-format", "text"],
+                       input=prompt, capture_output=True, text=True, timeout=600,
+                       cwd=CACHE / "work", env=env)
+    # claude makes an empty project folder for the scratch dir (no transcript is saved); tidy it
+    stray = HOME / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(CACHE / "work"))
+    for d in (stray / "memory", stray):
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+    out = r.stdout.strip()
+    if r.returncode != 0 or "## Summary" not in out:
+        raise RuntimeError((r.stderr or out or f"exit {r.returncode}").strip()[:300])
+    return mask(out, client)
+
+
+# ── writing notes ────────────────────────────────────────────────────────────
+def safe(name, n=70):
+    name = re.sub(r'[\\/:*?"<>|#^\[\]]+', " ", name)
+    name = re.sub(r"\s+", " ", name).strip(" .")
+    return name[:n].rstrip(" .") or "untitled"
+
+
+def write_note(s, project, client, body):
+    title = s["title"] or "Chat"
+    m = re.match(r"\s*TITLE:\s*(.+)", body)
+    if m:
+        title = m.group(1).strip()
+        body = body[m.end():].lstrip()
+    start, end = s["start"], s["end"] or s["start"]
+    day = start.strftime("%Y-%m-%d")
+    folder = VAULT / "Chats" / start.strftime("%Y") / start.strftime("%m")
+    folder.mkdir(parents=True, exist_ok=True)
+    name = safe(f"{day} · {project} · {safe(title, 60)} ({s['source']})", 120)
+    files = sorted(f for f in s["files"] if not f.startswith(("/tmp/", "/private/", "/var/folders/")))
+    home = str(HOME)
+    lines = [
+        "---",
+        f"date: {day}",
+        f"source: {s['source']}",
+        f"project: {project}",
+        f'title: "{title.replace(chr(34), chr(39))}"',
+        f'cwd: "{(s["cwd"] or "").replace(home, "~")}"',
+        f"started: {start.strftime('%Y-%m-%dT%H:%M')}",
+        f"ended: {end.strftime('%Y-%m-%dT%H:%M')}",
+        f"prompts: {sum(1 for w, _ in s['turns'] if w == 'You')}",
+        f"session: {s['id']}",
+        "tags: [chat" + (", client-safe" if client else "") + "]",
+        "---",
+        "",
+        f"# {title}",
+        "",
+        f"Project: [[{project}]] · {s['source'].title()} · {start.strftime('%a %d %b %Y, %H:%M')}–"
+        f"{end.strftime('%H:%M') if end.date() == start.date() else end.strftime('%a %d %b, %H:%M')}"
+        f" · [[{day}|day]]",
+        "",
+        body.strip(),
+    ]
+    if files and not client:
+        lines += ["## Files touched", *[f"- `{f.replace(home, '~')}`" for f in files[:25]]]
+        if len(files) > 25:
+            lines.append(f"- …and {len(files) - 25} more")
+    note = folder / f"{name}.md"
+    note.write_text("\n".join(lines) + "\n")
+    return note, title, day
+
+
+def ensure_project(project, cwd, client):
+    p = VAULT / "Projects" / f"{project}.md"
+    if p.exists():
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    where = (cwd or "").replace(str(HOME), "~")
+    p.write_text(f"""---
+type: project
+path: "{where}"
+tags: [project{", client" if client else ""}]
+---
+
+Folder: `{where}`
+
+## Notes
+*Your own notes about this project go here; chat-notes only creates this file, it never edits it.*
+
+## Chats
+```base
+filters:
+  and:
+    - 'project == "{project}"'
+views:
+  - type: table
+    name: Chats
+    order:
+      - date
+      - title
+      - source
+    sort:
+      - property: date
+        direction: DESC
+```
+""")
+
+
+START, END = "<!-- chats:start (chat-notes rewrites this part) -->", "<!-- chats:end -->"
+
+
+def write_daily(state, day):
+    """Daily/<day>.md is also Obsidian's daily note: only the block between the markers is ours."""
+    rows = [v for v in state["sessions"].values() if v.get("day") == day and v.get("note")]
+    if not rows:
+        return
+    by = {}
+    for r in sorted(rows, key=lambda r: r.get("started", "")):
+        by.setdefault(r["project"], []).append(r)
+    block = [START, "## AI chats"]
+    for project in sorted(by):
+        block.append(f"**[[{project}]]**")
+        for r in by[project]:
+            block.append(f"- [[{Path(r['note']).stem}|{r['title']}]] · {r['source']} · {r.get('started', '')[11:16]}")
+    block.append(END)
+    block = "\n".join(block)
+    d = VAULT / "Daily"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{day}.md"
+    if f.exists():
+        text = f.read_text()
+        if START in text and END in text:
+            text = text[:text.index(START)] + block + text[text.index(END) + len(END):]
+        else:
+            text = text.rstrip() + "\n\n" + block + "\n"
+    else:
+        title = datetime.strptime(day, "%Y-%m-%d").strftime("%A %d %B %Y")
+        text = f"---\ndate: {day}\ntags: [daily]\n---\n\n# {title}\n\n{block}\n"
+    f.write_text(text)
+
+
+# ── main ─────────────────────────────────────────────────────────────────────
+def main():
+    sys.stdout.reconfigure(line_buffering=True)   # readable log under launchd
+    args = sys.argv[1:]
+    dry = "--dry-run" in args
+    limit = 12
+    if "--limit" in args:
+        limit = int(args[args.index("--limit") + 1])
+    only = [a for a in args if a.endswith(".jsonl")]
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    lock = open(CACHE / "lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("chat-notes is already running"); return
+    state = json.load(open(STATE)) if STATE.exists() else {"sessions": {}}
+    now = time.time()
+
+    todo = []
+    for f in (only or candidates()):
+        f = os.path.abspath(f)
+        st = os.stat(f)
+        seen = state["sessions"].get(f)
+        if not only:
+            if now - st.st_mtime < IDLE:
+                continue                                       # still active
+            if seen and seen.get("size") == st.st_size:
+                continue                                       # unchanged since last time
+            if not seen and now - st.st_mtime > BACKFILL_DAYS * 86400:
+                continue                                       # too old for the backfill
+        todo.append((st.st_mtime, f, st.st_size))
+    todo.sort(reverse=True)
+
+    done = 0
+    days = set()
+    for mtime, f, size in todo:
+        if done >= limit:
+            break
+        s = read_session(f)
+        project, client = project_of(s["cwd"]), is_client(s["cwd"])
+        prompts = sum(1 for w, _ in s["turns"] if w == "You")
+        replies = sum(1 for w, _ in s["turns"] if w == "Assistant")
+        skip = s["skip"] or (None if prompts and replies else "empty")
+        if dry:
+            print(f"{'skip (' + skip + ')' if skip else 'summarize':24} {s['source']:6} {project:22} "
+                  f"{(s['start'] or datetime.now()).strftime('%Y-%m-%d')}  {prompts:3} prompts  {s['title'] or ''}"[:150])
+            continue
+        if skip:
+            state["sessions"][f] = {"size": size, "skip": skip}
+            continue
+        try:
+            body = summarize(s, project, client)
+        except Exception as e:  # noqa: BLE001 — log and retry next run
+            print(f"failed: {f}: {e}", file=sys.stderr)
+            continue
+        old = (state["sessions"].get(f) or {}).get("note")
+        note, title, day = write_note(s, project, client, body)
+        if old and old != str(note) and os.path.exists(old):
+            os.remove(old)                                     # title changed after a resume
+        ensure_project(project, s["cwd"], client)
+        state["sessions"][f] = {"size": size, "note": str(note), "title": title, "day": day,
+                                "project": project, "source": s["source"],
+                                "started": s["start"].strftime("%Y-%m-%dT%H:%M")}
+        days.add(day)
+        done += 1
+        print(f"wrote {note.relative_to(VAULT)}")
+        json.dump(state, open(STATE, "w"), indent=1)          # save as we go
+
+    if not dry:
+        for day in days:
+            write_daily(state, day)
+        json.dump(state, open(STATE, "w"), indent=1)
+        left = sum(1 for _, f, size in todo if (state["sessions"].get(f) or {}).get("size") != size)
+        if done or left:
+            print(f"{done} summarized, {left} left for the next runs")
+
+
+if __name__ == "__main__":
+    main()

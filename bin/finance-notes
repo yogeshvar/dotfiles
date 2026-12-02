@@ -1,0 +1,280 @@
+#!/opt/homebrew/bin/python3
+"""finance-notes — money notes in the Obsidian vault, from the finance pipeline's data.
+
+    finance-notes              rebuild Finance/ notes (Dashboard, Budget, Months, Net worth, Subscriptions)
+    finance-notes --remind     also notify about subscriptions renewing within 3 days
+    finance-notes add 12.50 food lunch with friends     (same as: spend 12.50 food lunch …)
+
+Reads ~/Work/Personal/finance/data/*.csv (made by that repo's tools/build.sh from bank
+statements) plus Finance/Ledger.md — cash and anything else that isn't on a statement.
+Finance/ is encrypted in git (git-crypt); on this Mac it reads normally.
+Runs daily and whenever a statement lands, from launchd (com.user.finance-notes).
+"""
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+from calendar import monthrange
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+HOME = Path.home()
+VAULT = Path(os.environ.get("VAULT", HOME / "Documents/Obsidian Vault"))
+DATA = Path(os.environ.get("FINANCE_DATA", HOME / "Work/Personal/finance/data"))
+OUT = VAULT / "Finance"
+LEDGER = OUT / "Ledger.md"
+HISTORY = OUT / "networth-history.csv"
+REMINDED = HOME / ".cache/finance-notes/reminded.json"
+TODAY = date.today()
+
+# words you can type after `spend <amount>`; anything else goes to Other
+ALIASES = {
+    "groc": "Groceries", "pharm": "Groceries", "food": "Eating out and Uber Eats",
+    "eat": "Eating out and Uber Eats", "lunch": "Eating out and Uber Eats", "dinner": "Eating out and Uber Eats",
+    "coffee": "Eating out and Uber Eats", "uber": "Eating out and Uber Eats", "gas": "Gas, tolls, parking",
+    "toll": "Gas, tolls, parking", "park": "Gas, tolls, parking", "car": "Car insurance",
+    "family": "Family support (Xoom)", "xoom": "Family support (Xoom)", "gift": "Gifts and money to people",
+    "people": "Gifts and money to people", "shop": "Shopping (Amazon etc.)", "amazon": "Shopping (Amazon etc.)",
+    "sub": "Subscriptions and apps", "app": "Subscriptions and apps", "fun": "Fun: activities, games, travel",
+    "game": "Fun: activities, games, travel", "travel": "Fun: activities, games, travel",
+}
+
+
+def money(x, cents=False):
+    s = f"${abs(x):,.2f}" if cents else f"${abs(x):,.0f}"
+    return "-" + s if x < 0 else s
+
+
+def rows(name):
+    p = DATA / name
+    return list(csv.DictReader(open(p))) if p.exists() else []
+
+
+def month_name(ym):
+    return datetime.strptime(ym, "%Y-%m").strftime("%B %Y")
+
+
+def add_month(d):
+    y, m = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+    return date(y, m, min(d.day, monthrange(y, m)[1]))
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text.rstrip() + "\n")
+
+
+# ── ledger (manual entries) ──────────────────────────────────────────────────
+LEDGER_HEAD = """---
+tags: [finance]
+---
+
+# Ledger
+
+Cash and anything not on a bank statement. Add from a terminal with
+`spend 12.50 food lunch with friends`, or type a row here.
+
+| date | amount | area | note |
+|---|---|---|---|
+"""
+
+
+def read_ledger():
+    out = []
+    if not LEDGER.exists():
+        return out
+    for line in LEDGER.read_text().splitlines():
+        m = re.match(r"\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*\$?([-\d.,]+)\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|", line)
+        if m:
+            out.append({"date": m[1], "month": m[1][:7], "amount": float(m[2].replace(",", "")),
+                        "area": m[3] or "Other", "place": m[4] or "(cash)", "need": "", "source": "ledger"})
+    return out
+
+
+def area_for(word, areas):
+    w = word.lower()
+    for a in areas:
+        if a.lower().startswith(w):
+            return a
+    for k, a in ALIASES.items():
+        if w.startswith(k):
+            return a
+    return None
+
+
+def add_entry(args):
+    if not args:
+        sys.exit("usage: spend <amount> [area] [note…]   e.g. spend 12.50 food lunch")
+    try:
+        amount = float(args[0].lstrip("$").replace(",", ""))
+    except ValueError:
+        sys.exit(f"not an amount: {args[0]}")
+    areas = [r["area"] for r in rows("budget.csv")]
+    area = area_for(args[1], areas) if len(args) > 1 else None
+    note = " ".join(args[2:] if area else args[1:]).replace("|", "/")
+    area = area or "Other"
+    if not LEDGER.exists():
+        write(LEDGER, LEDGER_HEAD)
+    with open(LEDGER, "a") as f:
+        f.write(f"| {TODAY.isoformat()} | {amount:.2f} | {area} | {note} |\n")
+    print(f"added {money(amount, True)} · {area}{' · ' + note if note else ''}")
+    build()
+
+
+# ── notes ────────────────────────────────────────────────────────────────────
+def build(remind=False):
+    budget = rows("budget.csv")
+    target = {r["area"]: float(r["target"]) for r in budget}
+    need = {r["area"]: r["need"] for r in budget}
+    avg = {r["area"]: float(r["current"]) for r in budget}
+    spending = [dict(r, amount=float(r["amount"])) for r in rows("spending.csv")] + read_ledger()
+    networth = rows("networth.csv")
+    recurring = rows("recurring.csv")
+    if not LEDGER.exists():
+        write(LEDGER, LEDGER_HEAD)
+
+    by_month = defaultdict(lambda: defaultdict(float))
+    places = defaultdict(lambda: defaultdict(float))
+    for r in spending:
+        by_month[r["month"]][r["area"]] += r["amount"]
+        places[r["month"]][r["place"]] += r["amount"]
+    months = sorted(by_month)
+    cur = TODAY.strftime("%Y-%m")
+    total_target = sum(target.values())
+
+    # Months/YYYY-MM.md
+    for ym in months:
+        spent = by_month[ym]
+        total = sum(spent.values())
+        lines = ["---", f"month: {ym}", f"spent: {total:.2f}", f"target: {total_target:.2f}", "tags: [finance, month]", "---", "",
+                 f"# {month_name(ym)}", "",
+                 f"**Spent {money(total)}** of a {money(total_target)} target"
+                 f" ({'over by ' + money(total - total_target) if total > total_target else money(total_target - total) + ' left'}).", "",
+                 "| area | spent | target | |", "|---|---:|---:|---|"]
+        for a in sorted(set(spent) | set(target), key=lambda a: -spent.get(a, 0)):
+            s, t = spent.get(a, 0), target.get(a, 0)
+            flag = "over" if t and s > t else ("" if t else "no target")
+            lines.append(f"| {a} | {money(s)} | {money(t)} | {flag} |")
+        top = sorted(places[ym].items(), key=lambda x: -x[1])[:8]
+        lines += ["", "## Biggest places", *[f"- {p}: {money(v)}" for p, v in top]]
+        manual = [r for r in spending if r["month"] == ym and r["source"] == "ledger"]
+        if manual:
+            lines += ["", "## From the ledger", *[f"- {r['date']} · {money(r['amount'], True)} · {r['area']} · {r['place']}" for r in manual]]
+        prev = [m for m in months if m < ym]
+        nxt = [m for m in months if m > ym]
+        lines += ["", " · ".join(filter(None, [f"← [[{prev[-1]}]]" if prev else "", "[[Dashboard]]", f"[[{nxt[0]}]] →" if nxt else ""]))]
+        write(OUT / "Months" / f"{ym}.md", "\n".join(lines))
+
+    # Budget.md
+    this = by_month.get(cur, {})
+    lines = ["---", "tags: [finance]", "---", "", "# Budget", "",
+             f"Monthly target {money(total_target)}; your 2026 average is {money(sum(avg.values()))}.", "",
+             f"| area | need/want | average | target | {month_name(cur)} so far |", "|---|---|---:|---:|---:|"]
+    for a in sorted(target, key=lambda a: -avg.get(a, 0)):
+        s = this.get(a, 0)
+        lines.append(f"| {a} | {need.get(a, '')} | {money(avg.get(a, 0))} | {money(target[a])} | {money(s)}{' (over)' if s > target[a] else ''} |")
+    lines += ["", "Targets live in the finance repo (`tools/areas.py`). Back to [[Dashboard]]."]
+    write(OUT / "Budget.md", "\n".join(lines))
+
+    # Net worth.md (+ history)
+    nw_total = sum(float(r["balance"] or 0) for r in networth)
+    by_type = defaultdict(float)
+    for r in networth:
+        by_type[r["type"]] += float(r["balance"] or 0)
+    hist = list(csv.reader(open(HISTORY))) if HISTORY.exists() else [["date", "total"]]
+    if networth and (len(hist) == 1 or abs(float(hist[-1][1]) - nw_total) > 0.5):
+        hist.append([TODAY.isoformat(), f"{nw_total:.2f}"])
+        HISTORY.parent.mkdir(parents=True, exist_ok=True)
+        csv.writer(open(HISTORY, "w", newline="")).writerows(hist)
+    lines = ["---", f"total: {nw_total:.2f}", "tags: [finance]", "---", "", "# Net worth", "",
+             f"**{money(nw_total)}** · " + " · ".join(f"{t} {money(v)}" for t, v in sorted(by_type.items(), key=lambda x: -x[1])), "",
+             "| institution | account | type | balance | as of |", "|---|---|---|---:|---|"]
+    for r in sorted(networth, key=lambda r: -float(r["balance"] or 0)):
+        lines.append(f"| {r['institution']} | {r['account']} | {r['type']} | {money(float(r['balance'] or 0))} | {r['as_of']} |")
+    lines += ["", "## History", "| date | total | change |", "|---|---:|---:|"]
+    prev = None
+    for d, t in hist[1:][-24:]:
+        t = float(t)
+        lines.append(f"| {d} | {money(t)} | {money(t - prev) if prev is not None else ''} |")
+        prev = t
+    lines += ["", "Balances come from `data/networth.csv` in the finance repo. Back to [[Dashboard]]."]
+    write(OUT / "Net worth.md", "\n".join(lines))
+
+    # Subscriptions.md
+    active = [r for r in recurring if r["status"] == "Active"]
+    for r in active:
+        try:
+            nxt = datetime.strptime(r["last_charged"], "%Y-%m-%d").date()
+            while nxt <= TODAY:
+                nxt = add_month(nxt)
+            r["next"] = nxt
+        except ValueError:
+            r["next"] = None
+    monthly = sum(float(r["monthly_cost"] or 0) for r in active)
+    lines = ["---", f"monthly: {monthly:.2f}", "tags: [finance]", "---", "", "# Subscriptions", "",
+             f"**{len(active)} active · {money(monthly, True)}/month · {money(monthly * 12)}/year**", "",
+             "| name | paid with | per month | last charged | next (expected) |", "|---|---|---:|---|---|"]
+    for r in sorted(active, key=lambda r: r["next"] or date.max):
+        lines.append(f"| {r['name']} | {r['paid_with']} | {money(float(r['monthly_cost'] or 0), True)} | {r['last_charged']} | {r['next'] or '?'} |")
+    gone = [r for r in recurring if r["status"] != "Active"]
+    if gone:
+        lines += ["", "## Stopped or cancelled", "| name | status | last charged | paid in total |", "|---|---|---|---:|"]
+        for r in sorted(gone, key=lambda r: r["last_charged"], reverse=True):
+            lines.append(f"| {r['name']} | {r['status']} | {r['last_charged']} | {money(float(r['total'] or 0))} |")
+    lines += ["", "Next dates assume monthly billing from the last charge. Back to [[Dashboard]]."]
+    write(OUT / "Subscriptions.md", "\n".join(lines))
+
+    # Dashboard.md
+    spent_now = sum(this.values())
+    days_in = monthrange(TODAY.year, TODAY.month)[1]
+    soon = [r for r in active if r.get("next") and r["next"] <= TODAY + timedelta(days=7)]
+    over = [a for a in target if this.get(a, 0) > target[a]]
+    rebuilt = datetime.fromtimestamp((DATA / "spending.csv").stat().st_mtime).strftime("%d %b %Y") if (DATA / "spending.csv").exists() else "never"
+    last_month = [m for m in months if m < cur]
+    lines = ["---", "tags: [finance]", "---", "", "# Money", "",
+             f"## {month_name(cur)}",
+             f"- Spent **{money(spent_now)}** of {money(total_target)} (day {TODAY.day} of {days_in})"
+             + (f" · over in: {', '.join(over)}" if over else ""),
+             f"- Last month: [[{last_month[-1]}|{month_name(last_month[-1])}]] {money(sum(by_month[last_month[-1]].values()))}" if last_month else "",
+             "", "## Net worth",
+             f"- **{money(nw_total)}** → [[Net worth]]", "",
+             "## Subscriptions",
+             f"- {len(active)} active, {money(monthly, True)}/month → [[Subscriptions]]",
+             *[f"- Renews soon: **{r['name']}** {money(float(r['monthly_cost'] or 0), True)} on {r['next']:%a %d %b}" for r in sorted(soon, key=lambda r: r["next"])],
+             "", "## Notes",
+             "- [[Budget]] · [[Ledger]] · months: " + " · ".join(f"[[{m}]]" for m in months[-6:]), "",
+             f"Statements last processed {rebuilt}. Drop new bank CSVs into `~/Work/Personal/finance/statements/<bank>/`;"
+             " the notes rebuild on their own."]
+    write(OUT / "Dashboard.md", "\n".join(l for l in lines if l is not None))
+
+    if remind:
+        notify_renewals(active)
+    print(f"finance notes: {len(months)} months, {len(networth)} accounts, {len(active)} subscriptions")
+
+
+def notify_renewals(active):
+    done = json.load(open(REMINDED)) if REMINDED.exists() else {}
+    for r in active:
+        n = r.get("next")
+        if not n or not (TODAY <= n <= TODAY + timedelta(days=3)):
+            continue
+        key = f"{r['name']}|{n}"
+        if key in done:
+            continue
+        when = "today" if n == TODAY else ("tomorrow" if n == TODAY + timedelta(days=1) else n.strftime("on %a %d %b"))
+        msg = f"{r['name']} renews {when}: {money(float(r['monthly_cost'] or 0), True)} ({r['paid_with']})"
+        subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Subscription renewal"'], check=False)
+        done[key] = TODAY.isoformat()
+    REMINDED.parent.mkdir(parents=True, exist_ok=True)
+    json.dump(done, open(REMINDED, "w"))
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a and a[0] == "add":
+        add_entry(a[1:])
+    else:
+        build(remind="--remind" in a)

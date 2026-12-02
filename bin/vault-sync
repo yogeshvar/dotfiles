@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#
+# vault-sync — commit and push the Obsidian vault. Runs every 15 min (launchd
+# com.user.vault-sync); safe to run by hand any time.
+#
+#   pull --rebase (gets edits made on other devices) → commit if anything changed → push
+#
+# Finance/ is encrypted by git-crypt; if git-crypt isn't set up in this clone it refuses
+# to commit rather than push money notes in plain text. On a merge conflict it stops
+# and sends a notification; it never forces anything.
+
+set -u
+export PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+V="${VAULT:-$HOME/Documents/Obsidian Vault}"
+cd "$V" || { echo "no vault at $V" >&2; exit 1; }
+notify() { osascript -e "display notification \"$1\" with title \"Vault sync\"" >/dev/null 2>&1; echo "$1" >&2; }
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+
+# macOS privacy protection: from launchd, bash/git may not read ~/Documents
+if ! git status --porcelain >/dev/null 2>&1; then
+  notify "Vault sync can't read the vault (macOS is blocking access to Documents). See launchd/install.sh."
+  git status --porcelain 2>&1 | head -1 >&2
+  exit 1
+fi
+
+# never push Finance/ unencrypted
+if [[ -d Finance ]]; then
+  if ! grep -q '^Finance/\*\* filter=git-crypt' .gitattributes 2>/dev/null || [[ -z "$(git config --get filter.git-crypt.clean)" ]]; then
+    notify "Not syncing: git-crypt isn't set up here, Finance/ would be pushed unencrypted (run: git-crypt unlock <key>)"
+    exit 1
+  fi
+fi
+
+if [[ -d .git/rebase-merge || -d .git/rebase-apply ]]; then
+  notify "Vault has an unfinished rebase; fix it in $V (git status)"
+  exit 1
+fi
+
+# 1. commit local changes first, so the rebase has a clean tree
+git add -A
+if ! git diff --cached --quiet; then
+  n=$(git diff --cached --name-only | wc -l | tr -d ' ')
+  git commit -q -m "vault: $(date '+%Y-%m-%d %H:%M') ($n file$([[ $n == 1 ]] || echo s))"
+  log "committed $n files"
+fi
+
+# 2. bring in changes from elsewhere
+if ! git pull -q --rebase 2>/tmp/vault-sync.err; then
+  if [[ -d .git/rebase-merge || -d .git/rebase-apply ]]; then
+    git rebase --abort
+    notify "Vault sync conflict: the same note changed here and on GitHub. Resolve with git in $V"
+  else
+    log "pull failed (offline?): $(head -1 /tmp/vault-sync.err)"
+  fi
+  exit 0
+fi
+
+# 3. push if we're ahead
+if [[ -n "$(git rev-list '@{u}..HEAD' 2>/dev/null)" ]]; then
+  if git push -q 2>/tmp/vault-sync.err; then log "pushed"; else log "push failed: $(head -1 /tmp/vault-sync.err)"; fi
+fi

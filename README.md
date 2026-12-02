@@ -107,6 +107,15 @@ Automatic, on battery (`hammerspoon/.hammerspoon/power.lua`, `sketchybar/.../hel
 - **Energy hog alert**: an app above 50% CPU for 3 minutes gets a notification with a Quit button (at most once per 30 min per app). Set Hammerspoon's notifications to *Alerts* if you want the button to stay on screen.
 - **Sleep / lock**: closing the lid, sleeping or locking the screen stops any Twitch stream (overlay, mpv, streamlink). Sleep also turns Bluetooth off if nothing is connected, and back on at wake (needs `blueutil` and Bluetooth access for Hammerspoon).
 
+## Second brain (Obsidian)
+
+The vault (`~/Documents/Obsidian Vault`, private repo `yogeshvar/obsidian-vault`) fills itself. Start at `Home.md`.
+
+- **Chats** (`bin/chat-notes`, every 30 min): Claude Code and Grok chats become notes in `Chats/YYYY/MM/` about an hour after they go quiet, with a summary, what got done, decisions and open threads. Each day's daily note (`Daily/`) lists that day's chats; each project gets a note in `Projects/` with a table of its chats. Scripted `claude -p` runs, scheduled tasks and Grok's research sub-agents are skipped. Secrets, emails and phone numbers are masked before anything is sent to the summarizer (Claude Haiku via `claude -p`: no tools, no MCP, no saved session). SIT client chats get a high-level, client-safe summary. `chat-notes --dry-run` shows what's next.
+- **Money** (`bin/finance-notes`, daily at 08:00 and when a statement lands): reads the finance repo's data (`~/Work/Personal/finance`, built from bank statements by its `tools/build.sh`) and writes `Finance/`: Dashboard, Budget, a note per month, Net worth with history, and Subscriptions with the next expected charge. You get a notification 3 days before a renewal. Add cash with `spend 12.50 food lunch`; it goes to `Finance/Ledger.md`.
+- **Git** (`bin/vault-sync`, every 15 min): commit, pull --rebase, push. `Finance/` is encrypted with git-crypt, so GitHub only holds encrypted bytes. It refuses to sync if git-crypt isn't set up, and on a conflict it notifies you instead of forcing. Key: `~/.config/vault/git-crypt.key`; keep a copy in your password manager. On a new Mac: clone, then `git-crypt unlock <key>`.
+- **Jobs**: `launchd/install.sh` (re)installs all three (`launchd/install.sh remove` to stop). Logs are in `~/.cache/<job>/log`.
+
 ## Why AeroSpace, not yabai
 
 On macOS 27 (Golden Gate) stock yabai can't create spaces, and the full feature set needs SIP partly disabled. AeroSpace keeps its own virtual workspaces, needs no SIP changes and only Accessibility permission. The old yabai/skhd configs are in git history (before branch `feat/keyboard-first`) if you ever want them back.
