@@ -1,6 +1,6 @@
-tap "asmvik/formulae", "https://github.com/asmvik/homebrew-formulae.git"
 tap "felixkratz/formulae", "https://github.com/FelixKratz/homebrew-formulae", trusted: true
 tap "hashicorp/tap"
+tap "nikitabobko/tap"
 # Resource monitor. C++ version and continuation of bashtop and bpytop
 brew "btop"
 # Container runtimes on MacOS (and Linux) with minimal setup
@@ -27,8 +27,6 @@ brew "nvm"
 brew "poppler"
 # Object-relational database system
 brew "postgresql@16", restart_service: :changed, link: true
-# Theme for zsh
-brew "powerlevel10k"
 # Python version management
 brew "pyenv"
 # Powerful, clean, object-oriented scripting language
@@ -51,12 +49,48 @@ brew "xcodegen"
 brew "zsh-autosuggestions"
 # Fish shell like syntax highlighting for zsh
 brew "zsh-syntax-highlighting"
+# Modern ls with icons and git status
+brew "eza"
+# cat with syntax highlighting
+brew "bat"
+# Fast grep (rg)
+brew "ripgrep"
+# Fast, friendly find
+brew "fd"
+# Smarter cd that learns your folders
+brew "zoxide"
+# Syntax-highlighting pager for git diffs
+brew "git-delta"
+# tldr: short, practical man pages
+brew "tlrc"
+# Searchable shell history (Ctrl-r)
+brew "atuin"
+# Terminal file manager
+brew "yazi"
+# Video thumbnails for yazi previews
+brew "ffmpegthumbnailer"
+# Terminal UI for git
+brew "lazygit"
+# Terminal UI for docker
+brew "lazydocker"
+# Spotify client in the terminal
+brew "spotify_player"
+# Terminal email client
+brew "aerc"
+# Outline around the focused window
+brew "felixkratz/formulae/borders"
+# Self-improving AI agent in the terminal (Nous Research)
+brew "hermes-agent"
+# Scripting language (sketchybar config is Lua)
+brew "lua"
 # Custom macOS statusbar with shell plugin, interaction and graph support
 brew "felixkratz/formulae/sketchybar"
 # Terraform
 brew "hashicorp/tap/terraform", trusted: true
 # Stand alone ad blocker
 cask "adguard"
+# i3-like tiling window manager
+cask "nikitabobko/tap/aerospace"
 # Anthropic's official Claude AI desktop app
 cask "claude"
 # Write, edit, and chat about your code with AI
@@ -64,8 +98,13 @@ cask "cursor"
 # Voice and text chat software
 cask "discord"
 cask "font-hack-nerd-font"
+cask "font-jetbrains-mono-nerd-font"
 cask "font-meslo-lg-nerd-font"
 cask "font-sketchybar-app-font"
+# Apple fonts + symbols sketchybar draws its icons with (pkg installers: ask for your password)
+cask "font-sf-pro"
+cask "font-sf-mono"
+cask "sf-symbols"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
 # Free and open-source media player
@@ -77,7 +116,6 @@ cask "microsoft-teams"
 # GameStream client
 cask "moonlight"
 # Keyboard-driven, vim-like browser based on PyQt5
-cask "qutebrowser"
 # Control your tools with a few keystrokes
 cask "raycast"
 # Music streaming service
@@ -91,7 +129,14 @@ cask "wallspace"
 vscode "anysphere.remote-containers"
 vscode "anysphere.remote-ssh"
 uv "headroom-ai[all]"
+uv "gcalcli"
 npm "@anthropic-ai/claude-code"
 npm "corepack"
 npm "vercel"
 npm "vite"
+
+# Terminal powerhouse
+brew "starship"      # zsh prompt
+brew "tag"           # Finder tags for yazi
+cask "hammerspoon"   # keyboard overlay (ctrl+alt+/)
+brew "tree-sitter-cli"  # nvim syntax parsers (nvim-treesitter main branch)

@@ -1,29 +1,6 @@
 # dotfiles
 
-Personal macOS config: yabai, skhd, sketchybar, borders, mpv, kitty, tmux, nvim, and workspace launcher scripts.
-
-## yabai on macOS 27 (Golden Gate beta) — read this before reinstalling
-
-The stock `asmvik/formulae/yabai` Homebrew formula (both the stable release and `--HEAD`) does **not** support space creation/destruction on this macOS build (`26A5378n`) — `yabai -m space --create` silently returns success and does nothing. Apple reorganized internal Dock.app functions in this beta, breaking yabai's scripting-addition hooks for `add_space` specifically (everything else — focus, swap, resize, layout — works fine through the stock formula).
-
-**Fix**: build from [AhsanFazal/yabai](https://github.com/AhsanFazal/yabai), a community fork tracking Golden Gate beta compatibility (see [asmvik/yabai#2802](https://github.com/asmvik/yabai/issues/2802)).
-
-```sh
-# one-time: create a stable code-signing identity so Accessibility
-# permission survives rebuilds (Keychain Access -> Certificate Assistant
-# -> Create a Certificate -> Name: yabai-cert, Identity Type: Self Signed
-# Root, Certificate Type: Code Signing)
-
-git clone https://github.com/AhsanFazal/yabai /tmp/yabai-fork
-cd /tmp/yabai-fork
-make
-make install-local   # prompts for sudo password a few times, handles
-                      # codesigning, sudoers, SA loading, service start
-```
-
-After the first install with a new signature, macOS will ask for Accessibility permission once (System Settings → Privacy & Security → Accessibility) — grant it, and since the binary is now signed with `yabai-cert` (a stable identity) instead of an ad-hoc signature, it persists across future rebuilds/updates instead of resetting every time.
-
-If a future macOS beta build changes things again: check that repo/issue for updated offsets before assuming something in this dotfiles setup is broken.
+Keyboard-first, terminal-centric macOS: **kitty** (terminal) + **tmux** (sessions) + **AeroSpace** (tiling windows) + **Raycast** (launcher), with sketchybar, borders, nvim (LazyVim) and a set of terminal apps for git, files, mail, music and calendar.
 
 ## Fresh Mac
 
@@ -35,6 +12,65 @@ cd ~/dotfiles && ./restore
 
 `./restore` is a terminal checklist (stdlib Python only): tick what you want, it installs one item at a time with a live log and ends with a list of manual steps. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Secrets (`~/.ssh`, `~/.aws`, `~/.zshrc.local`) are never in this repo.
 
+macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
+
 ## Layout
 
-Stow-style: each top-level folder mirrors `$HOME` (e.g. `skhd/.skhdrc` → `~/.skhdrc`, `scripts/.config/scripts/` → `~/.config/scripts/`). No symlinks currently — configs are copied, not linked; re-sync manually after editing either the live files or this repo.
+[GNU stow](https://www.gnu.org/software/stow/) packages: each top-level folder mirrors `$HOME` and is symlinked into it (`cd ~/dotfiles && stow kitty` links `kitty/.config/kitty` → `~/.config/kitty`). Edit files in either place — they're the same file. `macos/`, `bin/`, `tests/` are not stow packages.
+
+## Keys
+
+Four layers, each with its own modifier, so they never collide:
+
+| Layer | Modifier | What it drives |
+|---|---|---|
+| AeroSpace | `alt` | windows & workspaces, everywhere |
+| kitty | `cmd` | tabs, splits, hints, scrollback |
+| tmux | `ctrl-a` (prefix) | sessions, panes, popups — `prefix ?` shows the cheat sheet |
+| Raycast | `cmd+space` | launch apps, clipboard history (`cmd+shift+v`) |
+
+**AeroSpace** (`aerospace/.config/aerospace/aerospace.toml`)
+
+| Key | Action |
+|---|---|
+| `alt h/j/k/l` | focus window left/down/up/right |
+| `alt shift h/j/k/l` | move window |
+| `alt ctrl h/j/k/l` · `alt -/=` | resize |
+| `alt shift r` then `h/j/k/l` … `esc` | resize mode (tap repeatedly, `e` balances) |
+| `alt w` · `alt o` | focus or open the browser (qutebrowser) · Obsidian |
+| `alt 1–9` | go to workspace |
+| `alt shift 1–9` (or `alt ctrl 1–5`) | send window to workspace and follow |
+| `alt tab` · `alt ←/→` | previous workspace · cycle workspaces |
+| `alt enter` | new kitty window |
+| ``alt ` `` | drop-down kitty (quick-access terminal) |
+| `alt f` · `alt shift space` | float toggle · fullscreen |
+| `alt r` (`alt /`) · `alt s` (`alt ,`) · `alt b` · `alt e` | rotate split · stack (accordion) · tiles · balance |
+| `alt shift q` | close window |
+| `alt shift b` | hide/show sketchybar |
+| `alt shift ;` then `esc`/`r`/`f`/`b` | service mode: reload config / reset layout / float / balance |
+
+Apps land on fixed workspaces: browsers (Chromium, Chrome, Safari, qutebrowser) → 2, Telegram/Discord/Teams → 3, mpv/IINA → 4 (floating), Obsidian → 5, Steam/Moonlight → 6. Small utility windows (Passwords, Activity Monitor, Calculator, Hammerspoon console, macOS PiP…) float. The mouse follows keyboard focus.
+
+**kitty**: `cmd t/w` tab, `cmd 1–9` go to tab, `cmd enter`/`cmd d` split, `cmd shift e` open a URL by keyboard (hints), `cmd shift p/l/w` copy a path/line/word from the screen, `cmd f` fuzzy-search scrollback, `cmd shift o` last command's output, `cmd ,` edit config, `cmd r` reload. Left Option is Alt; right Option still types special characters.
+
+**tmux** (prefix `ctrl-a`): `|`/`-` split, `ctrl h/j/k/l` move between panes **and nvim splits** (no prefix), `g` lazygit, `y` yazi, `t` scratch shell, `b` btop, `f` switch session, `v` copy mode (vi keys, `y` copies to clipboard). Sessions auto-save and restore after reboot.
+
+**Shell** (zsh, vi mode): `ctrl-r` history search (atuin), `ctrl-t` find file, `alt-c` cd into folder, `ctrl-space` accept suggestion, `Esc v` edit the command in nvim. `cd foo` jumps to any folder you've visited (zoxide). `t` pick/create a tmux session, `y` file manager, `lg` lazygit, `v` nvim, `agenda` calendar, `mail` aerc, `music` spotify_player, `wttr` weather, `help <cmd>` tldr.
+
+**Browser (qutebrowser)**: launch "qutebrowser" from Raycast. Vim keys: `o`/`O` open or search (`yt lofi`, `gh foo`, `tw tarik`), `f` click by hint, `J`/`K` tabs, `H`/`L` back/forward, `i` type into the page, `,m` play the page in mpv, `,c` Twitch chat. Full cheat sheet at the top of `qutebrowser/.qutebrowser/config.py`. Installed with `uv` because the Homebrew cask is disabled.
+
+**Twitch**: `ctrl+alt+t` opens a picker (Hammerspoon) with your favourites and who's live; type any channel name. `⏎` mpv (ad-free) · `⇧⏎` overlay · `⌘⏎` IINA · `⌥⏎` mpv + chat. In a terminal: `tw` (fzf picker), `tw tarik`, `tw -p tarik` (overlay), `tw add <name>`, `tw edit`. Favourites live in `tw/.config/tw/channels`.
+
+The **overlay** is a see-through picture-in-picture player that floats above everything, on every workspace (`hammerspoon/.hammerspoon/twitch.lua` + `pip.html`). Drag it with the mouse. It plays Twitch's own stream, so ads show there; mpv skips them.
+
+| Key | Overlay |
+|---|---|
+| `ctrl+alt+p` | expand ↔ shrink back to its corner |
+| `ctrl+alt+[` · `]` | less · more opaque (30–100%) |
+| `ctrl+alt+o` | next corner |
+| `ctrl+alt+m` · `ctrl+alt+x` | mute · close |
+| `ctrl+alt+return` | swap: overlay → full mpv, or what mpv is playing → overlay |
+
+## Why AeroSpace, not yabai
+
+On macOS 27 (Golden Gate) stock yabai can't create spaces, and the full feature set needs SIP partly disabled. AeroSpace keeps its own virtual workspaces, needs no SIP changes and only Accessibility permission. The old yabai/skhd configs are in git history (before branch `feat/keyboard-first`) if you ever want them back.
