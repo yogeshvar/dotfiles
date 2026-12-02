@@ -149,7 +149,7 @@ AERO_DESC = [
     (r"balance-sizes", "Balance sizes"), (r"layout tiles horizontal", "Rotate split"),
     (r"layout accordion", "Stacked layout"), (r"^layout tiles$", "Tiling layout"),
     (r"layout floating", "Float / tile window"), (r"^fullscreen", "Fullscreen"), (r"^close", "Close window"),
-    (r"sketchybar", "Hide/show menu bar"), (r"^workspace --wrap-around prev", "Previous workspace"),
+    (r"sketchybar --bar hidden", "Hide/show menu bar"), (r"^workspace --wrap-around prev", "Previous workspace"),
     (r"^workspace --wrap-around next", "Next workspace"), (r"^workspace-back-and-forth", "Last workspace"),
     (r"^workspace (\w+)", r"Workspace \1"), (r"move-workspace-to-monitor", "Workspace → next monitor"),
     (r"move-node-to-workspace.* (\w+)$", r"Send window to \1"), (r"mode service", "Service mode"),
