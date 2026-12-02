@@ -1,7 +1,7 @@
 local colors = require("colors")
 local settings = require("settings")
 
--- AdGuard island: AdGuard's own icon + whether ads are actually being blocked.
+-- AdGuard island: AdGuard's own icon + a dot showing whether ads are actually blocked.
 -- AdGuard for Mac has no AppleScript/CLI and keeps its stats private, so this
 -- checks the real effect: a known ad domain resolves to 0.0.0.0 when AdGuard's
 -- DNS protection is on. Click opens AdGuard (pause/resume it there).
@@ -15,10 +15,11 @@ local adguard = sbar.add("item", "widgets.adguard", {
   update_freq = 30,
   icon = { drawing = false },
   label = {
-    string = "…",
-    padding_left = 4,
+    string = "●",
+    color = colors.grey,
+    padding_left = 0,
     padding_right = 10,
-    font = { family = settings.font.text, style = settings.font.style_map["Semibold"], size = 12.0 },
+    font = { family = settings.font.text, style = settings.font.style_map["Regular"], size = 9.0 },
   },
   background = {
     image = { string = "app.com.adguard.mac.adguard", scale = 0.55, border_width = 0, corner_radius = 0 },
@@ -37,16 +38,17 @@ sbar.add("bracket", "widgets.adguard.bracket", { adguard.name }, {
 })
 sbar.add("item", "widgets.adguard.padding", { position = "right", width = settings.group_paddings })
 
+-- dot colour: green = blocking, red = running but not blocking, grey = closed
 local STATES = {
-  on = { text = "blocking", color = colors.green },
-  off = { text = "paused", color = colors.red },
-  closed = { text = "off", color = colors.grey },
+  on = { color = colors.green },
+  off = { color = colors.red },
+  closed = { color = colors.grey },
 }
 
 local function refresh()
   sbar.exec(CHECK, function(out)
     local s = STATES[tostring(out):match("%a+") or ""] or STATES.closed
-    adguard:set({ label = { string = s.text, color = s.color } })
+    adguard:set({ label = { string = "●", color = s.color } })
   end)
 end
 
