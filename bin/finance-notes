@@ -6,6 +6,7 @@
     finance-notes --remind --since 2026-11-30T21:00
                                …and about renewals since then (catch-up after the Mac was off)
     finance-notes add 12.50 food lunch with friends     (same as: spend 12.50 food lunch …)
+    spend 500 invest Robinhood --on 12/01              (any past date; "invest" isn't counted as spending)
 
 Reads <FINANCE_DIR>/data/*.csv (FINANCE_DIR in ~/.config/second-brain/config; the CSVs are
 made by that repo's tools/build.sh from bank statements) plus Finance/Ledger.md — cash and anything else that isn't on a statement.
@@ -57,7 +58,9 @@ ALIASES = {
     "people": "Gifts and money to people", "shop": "Shopping (Amazon etc.)", "amazon": "Shopping (Amazon etc.)",
     "sub": "Subscriptions and apps", "app": "Subscriptions and apps", "fun": "Fun: activities, games, travel",
     "game": "Fun: activities, games, travel", "travel": "Fun: activities, games, travel",
+    "invest": "Investing", "robinhood": "Investing", "stock": "Investing",
 }
+INVEST = "Investing"    # ledger area that is money moved into investments, not spending
 
 
 def money(x, cents=False):
@@ -91,8 +94,10 @@ tags: [finance]
 
 # Ledger
 
-Cash and anything not on a bank statement. Add from a terminal with
-`spend 12.50 food lunch with friends`, or type a row here.
+Cash and anything not on a bank statement yet. Add from a terminal with
+`spend 12.50 food lunch with friends`, `spend 500 invest Robinhood --on 12/01`, or type a row here.
+Area "Investing" counts as invested, not spent. Once a statement shows the same amount
+within 3 days, the row is left out of the totals so it isn't counted twice.
 
 | date | amount | area | note |
 |---|---|---|---|
@@ -122,22 +127,66 @@ def area_for(word, areas):
     return None
 
 
+def parse_day(s):
+    """12/01, 12/01/2026, 2026-12-01, today, yesterday → date (a future MM/DD means last year)."""
+    s = s.strip().lower()
+    if s in ("today", "yesterday"):
+        return TODAY - timedelta(days=s == "yesterday")
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    try:
+        d = datetime.strptime(f"{s}/{TODAY.year}", "%m/%d/%Y").date()
+    except ValueError:
+        sys.exit(f"not a date: {s}   (use 12/01 or 2026-12-01)")
+    return d.replace(year=d.year - 1) if d > TODAY else d
+
+
+def on_statement(r, stmt):
+    """True when a statement row has the same amount within 3 days of this ledger row."""
+    d = date.fromisoformat(r["date"])
+    return any(abs(amt - r["amount"]) < 0.01 and abs((sd - d).days) <= 3 for sd, amt in stmt)
+
+
+def statement_rows(spending):
+    """(date, amount) of statement spending, plus Robinhood transfers out of the bank (for Investing)."""
+    spent = [(date.fromisoformat(r["date"]), r["amount"]) for r in spending]
+    invested = []
+    for r in rows("transactions.csv"):
+        if "ROBINHOOD" in r.get("description", "").upper() and r.get("direction") == "debit":
+            try:
+                invested.append((datetime.strptime(r["date"], "%m/%d/%Y").date(), float(r["amount"])))
+            except ValueError:
+                pass
+    return spent, invested
+
+
 def add_entry(args):
+    day = TODAY
+    for flag in ("--on", "-d"):
+        if flag in args:
+            i = args.index(flag)
+            if i + 1 >= len(args):
+                sys.exit(f"{flag} needs a date, e.g. {flag} 12/01")
+            day = parse_day(args[i + 1])
+            args = args[:i] + args[i + 2:]
     if not args:
-        sys.exit("usage: spend <amount> [area] [note…]   e.g. spend 12.50 food lunch")
+        sys.exit("usage: spend <amount> [area] [note…] [--on 12/01]   e.g. spend 12.50 food lunch")
     try:
         amount = float(args[0].lstrip("$").replace(",", ""))
     except ValueError:
         sys.exit(f"not an amount: {args[0]}")
-    areas = [r["area"] for r in rows("budget.csv")]
+    areas = [r["area"] for r in rows("budget.csv")] + [INVEST]
     area = area_for(args[1], areas) if len(args) > 1 else None
     note = " ".join(args[2:] if area else args[1:]).replace("|", "/")
     area = area or "Other"
     if not LEDGER.exists():
         write(LEDGER, LEDGER_HEAD)
     with open(LEDGER, "a") as f:
-        f.write(f"| {TODAY.isoformat()} | {amount:.2f} | {area} | {note} |\n")
-    print(f"added {money(amount, True)} · {area}{' · ' + note if note else ''}")
+        f.write(f"| {day.isoformat()} | {amount:.2f} | {area} | {note} |\n")
+    print(f"added {day:%a %d %b} · {money(amount, True)} · {area}{' · ' + note if note else ''}")
     build()
 
 
@@ -147,7 +196,16 @@ def build(remind=False, since=None):
     target = {r["area"]: float(r["target"]) for r in budget}
     need = {r["area"]: r["need"] for r in budget}
     avg = {r["area"]: float(r["current"]) for r in budget}
-    spending = [dict(r, amount=float(r["amount"])) for r in rows("spending.csv")] + read_ledger()
+    spending = [dict(r, amount=float(r["amount"])) for r in rows("spending.csv")]
+    stmt_spent, stmt_invested = statement_rows(spending)
+    ledger = read_ledger()
+    for r in ledger:
+        r["dup"] = on_statement(r, stmt_invested if r["area"] == INVEST else stmt_spent)
+    invested = defaultdict(float)
+    for r in ledger:
+        if r["area"] == INVEST and not r["dup"]:
+            invested[r["month"]] += r["amount"]
+    spending += [r for r in ledger if r["area"] != INVEST and not r["dup"]]
     networth = rows("networth.csv")
     recurring = rows("recurring.csv")
     if not LEDGER.exists():
@@ -158,7 +216,7 @@ def build(remind=False, since=None):
     for r in spending:
         by_month[r["month"]][r["area"]] += r["amount"]
         places[r["month"]][r["place"]] += r["amount"]
-    months = sorted(by_month)
+    months = sorted(set(by_month) | set(invested))
     cur = TODAY.strftime("%Y-%m")
     total_target = sum(target.values())
 
@@ -177,9 +235,12 @@ def build(remind=False, since=None):
             lines.append(f"| {a} | {money(s)} | {money(t)} | {flag} |")
         top = sorted(places[ym].items(), key=lambda x: -x[1])[:8]
         lines += ["", "## Biggest places", *[f"- {p}: {money(v)}" for p, v in top]]
-        manual = [r for r in spending if r["month"] == ym and r["source"] == "ledger"]
+        if invested.get(ym):
+            lines += ["", f"**Invested {money(invested[ym], True)}** from the ledger (not counted as spending)."]
+        manual = [r for r in ledger if r["month"] == ym]
         if manual:
-            lines += ["", "## From the ledger", *[f"- {r['date']} · {money(r['amount'], True)} · {r['area']} · {r['place']}" for r in manual]]
+            lines += ["", "## From the ledger", *[f"- {r['date']} · {money(r['amount'], True)} · {r['area']} · {r['place']}"
+                                                  + (" · now on a statement, not counted again" if r["dup"] else "") for r in manual]]
         prev = [m for m in months if m < ym]
         nxt = [m for m in months if m > ym]
         lines += ["", " · ".join(filter(None, [f"← [[{prev[-1]}]]" if prev else "", "[[Dashboard]]", f"[[{nxt[0]}]] →" if nxt else ""]))]
@@ -255,6 +316,7 @@ def build(remind=False, since=None):
              f"## {month_name(cur)}",
              f"- Spent **{money(spent_now)}** of {money(total_target)} (day {TODAY.day} of {days_in})"
              + (f" · over in: {', '.join(over)}" if over else ""),
+             f"- Invested {money(invested[cur], True)} (from the [[Ledger]])" if invested.get(cur) else None,
              f"- Last month: [[{last_month[-1]}|{month_name(last_month[-1])}]] {money(sum(by_month[last_month[-1]].values()))}" if last_month else "",
              "", "## Net worth",
              f"- **{money(nw_total)}** → [[Net worth]]", "",

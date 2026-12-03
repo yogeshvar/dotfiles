@@ -5,6 +5,7 @@
     chat-notes --dry-run       list what would be summarized
     chat-notes --limit 3       change the per-run limit (0 = no limit; brain-daily uses 0)
     chat-notes <file.jsonl>    summarize one session now (Claude .jsonl or Grok chat_history.jsonl)
+    chat-notes --rename        give existing notes short file names (add --dry-run to preview)
 
 Runs every 30 min from launchd (com.user.chat-notes). A session counts as finished
 after 60 min without changes; if you resume it later its note is rebuilt in place.
@@ -12,7 +13,8 @@ after 60 min without changes; if you resume it later its note is rebuilt in plac
   Claude:  ~/.claude/projects/*/<id>.jsonl        (skips scripted `claude -p` runs and scheduled tasks)
   Grok:    ~/.grok/sessions/<cwd>/<id>/chat_history.jsonl + summary.json
 
-Notes go to <vault>/Chats/YYYY/MM/, a list in each day's daily note (Daily/), and a stub
+Notes go to <vault>/Chats/YYYY/MM/<2-4 word label>.md (the file name is the graph label,
+so it is kept short; the full title is in the note), a list in each day's daily note (Daily/), and a stub
 per project in Projects/. Only your prompts and the assistant's replies are sent to the
 summarizer (Claude Haiku via `claude -p`, no tools, no MCP, nothing saved); tool output
 and reasoning are dropped and secrets masked first. Sessions in client folders (CLIENT_DIRS
@@ -226,6 +228,7 @@ PROMPT = """You write notes for a personal Obsidian second brain. Below is a cha
 Write the note in this exact shape, plain markdown, nothing before or after:
 
 TITLE: <4-8 word title of what this chat was about>
+SHORT: <2-4 word label for the same thing, at most 30 characters, e.g. "Shorts video pipeline">
 ## Summary
 <2-4 sentences: what I wanted and where it ended up>
 ## What got done
@@ -263,10 +266,8 @@ def condense(s, client):
     return chat
 
 
-def summarize(s, project, client):
-    prompt = PROMPT.format(source="Claude Code" if s["source"] == "claude" else "Grok",
-                           project=project, chat=condense(s, client),
-                           extra=CLIENT_RULES if client else "")
+def haiku(prompt):
+    """Run Claude Haiku once: no tools, no MCP, nothing saved. Returns (returncode, stdout, stderr)."""
     env = dict(os.environ)
     node_bin = str(Path(os.path.realpath(CLAUDE)).parent)
     env["PATH"] = f"{node_bin}:/opt/homebrew/bin:/usr/bin:/bin:" + env.get("PATH", "")
@@ -282,9 +283,16 @@ def summarize(s, project, client):
             d.rmdir()
         except OSError:
             pass
-    out = r.stdout.strip()
-    if r.returncode != 0 or "## Summary" not in out:
-        raise RuntimeError((r.stderr or out or f"exit {r.returncode}").strip()[:300])
+    return r.returncode, r.stdout.strip(), r.stderr
+
+
+def summarize(s, project, client):
+    prompt = PROMPT.format(source="Claude Code" if s["source"] == "claude" else "Grok",
+                           project=project, chat=condense(s, client),
+                           extra=CLIENT_RULES if client else "")
+    code, out, err = haiku(prompt)
+    if code != 0 or "## Summary" not in out:
+        raise RuntimeError((err or out or f"exit {code}").strip()[:300])
     return mask(out, client)
 
 
@@ -295,17 +303,44 @@ def safe(name, n=70):
     return name[:n].rstrip(" .") or "untitled"
 
 
-def write_note(s, project, client, body):
+SHORT_MAX = 30   # file name = graph label in Obsidian, so keep it short
+
+
+def short_label(title, short=None):
+    """The note's file name: the summarizer's SHORT line, else the title's first words."""
+    if not short:
+        short = " ".join(title.split()[:4])
+    return safe(short, SHORT_MAX)
+
+
+def unique_name(short, current=None):
+    """Wikilinks resolve by bare file name, so a name must be unique across the vault.
+    `current` is this session's existing note, which may keep its own name."""
+    taken = {p.stem.lower() for p in VAULT.glob("Chats/**/*.md")
+             if not current or os.path.abspath(p) != os.path.abspath(current)}
+    name, n = short, 2
+    while name.lower() in taken:
+        name, n = f"{short} {n}", n + 1
+    return name
+
+
+def write_note(s, project, client, body, current=None):
     title = s["title"] or "Chat"
+    short = None
     m = re.match(r"\s*TITLE:\s*(.+)", body)
     if m:
         title = m.group(1).strip()
         body = body[m.end():].lstrip()
+    m = re.match(r"\s*SHORT:\s*(.+)", body)
+    if m:
+        short = m.group(1).strip().strip("\"'")
+        body = body[m.end():].lstrip()
+    short = short_label(title, short)
     start, end = s["start"], s["end"] or s["start"]
     day = start.strftime("%Y-%m-%d")
     folder = VAULT / "Chats" / start.strftime("%Y") / start.strftime("%m")
     folder.mkdir(parents=True, exist_ok=True)
-    name = safe(f"{day} · {project} · {safe(title, 60)} ({s['source']})", 120)
+    name = unique_name(short, current)
     files = sorted(f for f in s["files"] if not f.startswith(("/tmp/", "/private/", "/var/folders/")))
     home = str(HOME)
     lines = [
@@ -314,6 +349,7 @@ def write_note(s, project, client, body):
         f"source: {s['source']}",
         f"project: {project}",
         f'title: "{title.replace(chr(34), chr(39))}"',
+        f'short: "{short.replace(chr(34), chr(39))}"',
         f'cwd: "{(s["cwd"] or "").replace(home, "~")}"',
         f"started: {start.strftime('%Y-%m-%dT%H:%M')}",
         f"ended: {end.strftime('%Y-%m-%dT%H:%M')}",
@@ -408,6 +444,63 @@ def write_daily(state, day):
     f.write_text(text)
 
 
+RENAME_PROMPT = """Below is a JSON list of note titles from a personal notes app. For each, \
+write a 2-4 word label of at most 30 characters that keeps what makes it distinct, \
+e.g. "Claude-driven video, YouTube, Instagram and TikTok pipeline" -> "Shorts video pipeline". \
+Reply with ONLY a JSON object mapping each title, exactly as given, to its label.
+
+{titles}"""
+
+
+def set_short(path, short):
+    """Put `short:` in the note's frontmatter, after `title:`."""
+    text = Path(path).read_text()
+    line = f'short: "{short.replace(chr(34), chr(39))}"'
+    if re.search(r"(?m)^short: .*$", text):
+        text = re.sub(r"(?m)^short: .*$", lambda _: line, text, count=1)
+    else:
+        text = re.sub(r"(?m)^(title: .*)$", lambda m: m[1] + "\n" + line, text, count=1)
+    Path(path).write_text(text)
+
+
+def rename_all(state, dry):
+    """One-off: give every existing chat note a short file name (only titles go to Haiku)."""
+    rows = [(f, v) for f, v in state["sessions"].items() if v.get("note") and os.path.exists(v["note"])]
+    titles = sorted({v["title"] for _, v in rows})
+    code, out, err = haiku(RENAME_PROMPT.format(titles=json.dumps(titles, ensure_ascii=False, indent=0)))
+    m = re.search(r"\{[\s\S]*\}", out)
+    if code != 0 or not m:
+        sys.exit(f"rename failed: {(err or out)[:300]}")
+    labels = json.loads(m[0])
+    taken = set()
+    plan = []
+    for f, v in sorted(rows, key=lambda r: r[1].get("started", "")):
+        short = short_label(v["title"], labels.get(v["title"]))
+        name, n = short, 2
+        while name.lower() in taken:
+            name, n = f"{short} {n}", n + 1
+        taken.add(name.lower())
+        plan.append((f, v, short, Path(v["note"]).with_name(f"{name}.md")))
+    for f, v, short, new in plan:
+        print(f"{Path(v['note']).name}\n  -> {new.name}")
+    if dry:
+        return
+    # two passes so a new name never lands on an old file that is still to be moved
+    tmp = []
+    for f, v, short, new in plan:
+        t = Path(v["note"]).with_name(f".rename-{len(tmp)}.md")
+        os.rename(v["note"], t)
+        tmp.append((f, v, short, new, t))
+    for f, v, short, new, t in tmp:
+        os.rename(t, new)
+        set_short(new, short)
+        v["note"] = str(new)
+    json.dump(state, open(STATE, "w"), indent=1)
+    for day in {v["day"] for _, v in rows}:
+        write_daily(state, day)
+    print(f"renamed {len(plan)} notes")
+
+
 # ── main ─────────────────────────────────────────────────────────────────────
 def main():
     sys.stdout.reconfigure(line_buffering=True)   # readable log under launchd
@@ -425,6 +518,8 @@ def main():
     except BlockingIOError:
         print("chat-notes is already running"); return
     state = json.load(open(STATE)) if STATE.exists() else {"sessions": {}}
+    if "--rename" in args:
+        return rename_all(state, dry)
     now = time.time()
 
     todo = []
@@ -467,7 +562,7 @@ def main():
             failed += 1
             continue
         old = (state["sessions"].get(f) or {}).get("note")
-        note, title, day = write_note(s, project, client, body)
+        note, title, day = write_note(s, project, client, body, current=old)
         if old and old != str(note) and os.path.exists(old):
             os.remove(old)                                     # title changed after a resume
         ensure_project(project, s["cwd"], client)
