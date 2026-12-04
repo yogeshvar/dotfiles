@@ -138,6 +138,21 @@ npm "corepack"
 npm "vercel"
 npm "vite"
 
+# Used on this Mac and wanted back after a reset
+brew "awscli"
+brew "git-lfs"
+brew "docker-compose"
+brew "glow"          # markdown in the terminal
+brew "mole"          # disk cleanup (mo)
+# Notes app for the second-brain vault
+cask "obsidian"
+brew "switchaudio-osx"  # output-device picker in sketchybar's volume widget
+cask "steam"
+cask "godot"
+tap "yogeshvar/tap"
+cask "maxnits"
+cask "pullshelf"
+
 # Terminal powerhouse
 brew "starship"      # zsh prompt
 brew "tag"           # Finder tags for yazi

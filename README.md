@@ -10,7 +10,7 @@ git clone https://github.com/yogeshvar/dotfiles ~/dotfiles
 cd ~/dotfiles && ./restore
 ```
 
-`./restore` is a terminal checklist (stdlib Python only): tick what you want, it installs one item at a time with a live log and ends with a list of manual steps. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Secrets (`~/.ssh`, `~/.aws`, `~/.zshrc.local`) are never in this repo.
+`./restore` is a terminal checklist (stdlib Python only): tick what you want, it installs one item at a time with a live log and ends with a list of manual steps. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Secrets (`~/.ssh`, `~/.aws`, `~/.zshrc.local`, the second-brain config, the git-crypt key, qutebrowser bookmarks) are never in this repo. `secrets-icloud backup` encrypts them. The OpenRouter key stays in the keychain (`openrouter-api-key`): keep iCloud Keychain on, or copy it into a password manager. Run a new backup and confirm it has synced before you erase the disk. Atuin history is local only and comes back empty. `./restore --list` is the list of what gets installed; `INVENTORY.md` is not.
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
 

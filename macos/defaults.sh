@@ -24,7 +24,8 @@ w -g NSWindowResizeTime -float 0.001
 w -g NSScrollAnimationEnabled -bool false
 w -g QLPanelAnimationDuration -float 0
 w -g NSWindowShouldDragOnGesture -bool true   # ctrl+cmd + drag moves any window
-w com.apple.universalaccess reduceMotion -bool true 2>/dev/null
+# macOS 27 stores this as an integer on com.apple.Accessibility (0 = off).
+w com.apple.Accessibility ReduceMotionEnabled -int 1
 
 say "Menu bar: auto-hide the native one (sketchybar replaces it)"
 w -g _HIHideMenuBar -bool true
@@ -40,6 +41,9 @@ w com.apple.dock expose-animation-duration -float 0.1
 w com.apple.dock expose-group-apps -bool true        # AeroSpace: Mission Control groups by app
 w com.apple.dock mineffect -string scale
 w com.apple.spaces spans-displays -bool false        # AeroSpace: "Displays have separate Spaces" on
+
+say "Desktop: hide icons so the wallpaper stays clear"
+w com.apple.finder CreateDesktop -bool false
 
 say "Finder: show everything, list view, path bar, no .DS_Store on shares"
 w com.apple.finder AppleShowAllFiles -bool true
@@ -94,7 +98,8 @@ PY
 cat <<'MSG'
 
 Done. Still manual:
-  • Log out and back in for key-repeat to take full effect.
-  • If "Reduce motion" was skipped: System Settings → Accessibility → Display.
+  • Log out and back in for key-repeat, the pointer, and Reduce Motion to take full effect.
+  • Reduce Motion is com.apple.Accessibility ReduceMotionEnabled (1 = on).
+  • Desktop icons are hidden. Show them again with: defaults write com.apple.finder CreateDesktop -bool true && killall Finder
   • Battery-life power profile (pmset): sudo ~/dotfiles/bin/power apply
 MSG

@@ -55,6 +55,20 @@
    "default": true
   },
   {
+   "id": "tap:yogeshvar/tap",
+   "group": "Taps",
+   "label": "yogeshvar/tap",
+   "kind": "tap",
+   "name": "yogeshvar/tap",
+   "url": "",
+   "desc": "MaxNits and Pullshelf tap",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "brew:git-crypt",
    "group": "CLI tools",
    "label": "git-crypt",
@@ -695,6 +709,84 @@
    "default": true
   },
   {
+   "id": "brew:awscli",
+   "group": "CLI tools",
+   "label": "awscli",
+   "kind": "brew",
+   "name": "awscli",
+   "desc": "AWS command line",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:git-lfs",
+   "group": "CLI tools",
+   "label": "git-lfs",
+   "kind": "brew",
+   "name": "git-lfs",
+   "desc": "Git large file storage",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:docker-compose",
+   "group": "CLI tools",
+   "label": "docker-compose",
+   "kind": "brew",
+   "name": "docker-compose",
+   "desc": "Docker Compose CLI",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:glow",
+   "group": "CLI tools",
+   "label": "glow",
+   "kind": "brew",
+   "name": "glow",
+   "desc": "Markdown reader in the terminal",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:mole",
+   "group": "CLI tools",
+   "label": "mole",
+   "kind": "brew",
+   "name": "mole",
+   "desc": "Disk cleanup (mo)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "brew:switchaudio-osx",
+   "group": "CLI tools",
+   "label": "switchaudio-osx",
+   "kind": "brew",
+   "name": "switchaudio-osx",
+   "desc": "Output-device picker for the sketchybar volume widget",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "cask:adguard",
    "group": "Apps",
    "label": "adguard",
@@ -768,6 +860,73 @@
    "desc": "Video player",
    "requires": [
     "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:obsidian",
+   "group": "Apps",
+   "label": "obsidian",
+   "kind": "cask",
+   "name": "obsidian",
+   "desc": "Notes app for the second-brain vault",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:steam",
+   "group": "Apps",
+   "label": "steam",
+   "kind": "cask",
+   "name": "steam",
+   "desc": "Games",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:godot",
+   "group": "Apps",
+   "label": "godot",
+   "kind": "cask",
+   "name": "godot",
+   "desc": "Game engine",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:maxnits",
+   "group": "Apps",
+   "label": "maxnits",
+   "kind": "cask",
+   "name": "maxnits",
+   "desc": "Unlocks full XDR display brightness",
+   "requires": [
+    "homebrew",
+    "tap:yogeshvar/tap"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:pullshelf",
+   "group": "Apps",
+   "label": "pullshelf",
+   "kind": "cask",
+   "name": "pullshelf",
+   "desc": "Pull-down shelf for notes, clipboard history and terminals",
+   "requires": [
+    "homebrew",
+    "tap:yogeshvar/tap"
    ],
    "interactive": false,
    "default": true
@@ -1160,10 +1319,10 @@
    "label": "qutebrowser-profile",
    "kind": "stow",
    "name": "qutebrowser-profile",
-   "desc": "qutebrowser profile config. Existing files are backed up first.",
+   "desc": "Extra qutebrowser profile. Off by default; the main profile is stow:qutebrowser.",
    "requires": [],
    "interactive": false,
-   "default": true
+   "default": false
   },
   {
    "id": "stow:tw",
@@ -1193,10 +1352,10 @@
    "label": "simplebar",
    "kind": "stow",
    "name": "simplebar",
-   "desc": "simple-bar config. Existing files are backed up first.",
+   "desc": "Old simple-bar config. Off by default; sketchybar replaced it.",
    "requires": [],
    "interactive": false,
-   "default": true
+   "default": false
   },
   {
    "id": "stow:aerospace",
@@ -1499,6 +1658,11 @@
   }
  ],
  "manual": [
+  "Run secrets-icloud backup on the old Mac first (passphrase). It now includes the second-brain config, the git-crypt key, and qutebrowser bookmarks. Confirm the new mac-secrets-*.tar.enc has synced to iCloud, then secrets-icloud restore after ./restore so bookmarks write through the stow link",
+  "OpenRouter key (keychain service openrouter-api-key) is not in that archive. Keep iCloud Keychain on, or copy the key into a password manager, and keep a copy of the git-crypt key there too",
+  "Atuin history is local only (auto_sync is off) and comes back empty. Shell history in ~/.zsh_history is not backed up",
+  "These apps are on this Mac and are not installed by ./restore: Google Chrome, Godot, Pullshelf, Grok Bot, Hermes.app, DeepSeek Harness, Aseprite, IT THINKS!",
+  "These Homebrew packages are installed here and are not in the Brewfile: cloudflared, git-filter-repo, cmake, ninja, ccache, dfu-util, and Homebrew node (nvm is the Node you want)",
   "Restore ~/.ssh, ~/.aws, ~/.pgpass and ~/.zshrc.local from your encrypted backup",
   "Run: gh auth login   (and: vercel login)",
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
