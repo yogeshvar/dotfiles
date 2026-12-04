@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#
+# grok-a — Grok CLI on the account already signed in at ~/.grok/auth.json.
+# Shares that file and the default leader with plain `grok`, so the two do not
+# refresh the same login from two places. Use grok-b for the other account.
+
+set -euo pipefail
+
+export GROK_AUTH_PATH="${HOME}/.grok/auth.json"
+exec grok "$@"

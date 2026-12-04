@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#
+# grok-b — Grok CLI on a second account.
+# Auth and leader stay off the default ~/.grok paths, so this login cannot
+# replace account A or send work through account A's leader.
+#
+# First time:  grok-b login
+# Use a private browser window so the sign-in is the other grok.com account.
+
+set -euo pipefail
+
+export GROK_AUTH_PATH="${HOME}/.grok/auth-b.json"
+export GROK_LEADER_SOCKET="${HOME}/.grok/leader-b.sock"
+exec grok --leader-socket "${HOME}/.grok/leader-b.sock" "$@"
