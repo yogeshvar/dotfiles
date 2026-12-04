@@ -16,7 +16,8 @@ Only those facts go into the prompts. A privacy gate checks the facts and the fi
 for secrets, client names (CLIENT_DIRS / CLIENT_LABEL), money and BLOCK_WORDS
 (~/.config/second-brain/config); if it trips, the themes are dropped and the strip is about usage only.
 
-Claude (Haiku) writes the strip; Gemini draws it (key in the Keychain, service "gemini-api-key").
+Claude writes the strip; Gemini draws it through OpenRouter (key in $OPENROUTER_API_KEY or the Keychain,
+service "openrouter-api-key"; COMIC_IMAGE_MODEL picks another image model).
 Publishing writes into the profile repo clone (PROFILE_REPO, default ~/Work/Projects/profile),
 archives last week's strip into COMIC_BOOK.md, updates the README and pushes.
 brain-daily runs `life-comic run` on Mondays (catching up if the Mac was off).
@@ -49,7 +50,7 @@ PROFILE = Path(os.path.expanduser(CONF.get("PROFILE_REPO", str(HOME / "Work/Proj
 CACHE = HOME / ".cache/life-comic"
 STATE = CACHE / "state.json"
 LOCAL_TZ = datetime.now().astimezone().tzinfo
-IMAGE_MODEL = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
+IMAGE_MODEL = os.environ.get("COMIC_IMAGE_MODEL", "google/gemini-2.5-flash-image")  # any OpenRouter image model
 SITE = "https://yogeshvar.github.io"
 OWNER, REPO, BRANCH = "yogeshvar", "yogeshvar", "master"
 RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}"
@@ -362,42 +363,50 @@ class NotSetUp(RuntimeError):
     pass
 
 
-def gemini_key():
-    r = run(["security", "find-generic-password", "-s", "gemini-api-key", "-w"])
-    key = r.stdout.strip()
+def image_key():
+    """OpenRouter key: $OPENROUTER_API_KEY, else the Keychain item "openrouter-api-key". Never printed."""
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
-        raise NotSetUp('no Gemini key: run  security add-generic-password -a "$USER" -s gemini-api-key -w')
+        key = run(["security", "find-generic-password", "-s", "openrouter-api-key", "-w"]).stdout.strip()
+    if not key:
+        raise NotSetUp('no OpenRouter key: copy it, then  security add-generic-password -U -a "$USER" '
+                       '-s openrouter-api-key -w "$(pbpaste)" && pbcopy </dev/null')
     return key
 
 
-def gemini_image(key, text, ref=None):
-    parts = [{"text": text}]
+def draw_image(key, text, ref=None):
+    """One image from OpenRouter (chat completions with image output), optionally with a reference image."""
+    content = [{"type": "text", "text": text}]
     if ref:
-        parts.append({"inline_data": {"mime_type": "image/png", "data": base64.b64encode(ref).decode()}})
-    body = {"contents": [{"parts": parts}],
-            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"aspectRatio": "1:1"}}}
+        content.append({"type": "image_url",
+                        "image_url": {"url": "data:image/png;base64," + base64.b64encode(ref).decode()}})
+    body = {"model": IMAGE_MODEL, "modalities": ["image", "text"],
+            "messages": [{"role": "user", "content": content}],
+            "image_config": {"aspect_ratio": "1:1"}}
     req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{IMAGE_MODEL}:generateContent",
-        data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key})
+        "https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
+                 "HTTP-Referer": f"https://github.com/{OWNER}/{REPO}", "X-Title": "life-comic"})
     last = None
     for _ in range(4):
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
                 d = json.loads(r.read())
-            for p in (d.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
-                blob = p.get("inlineData") or p.get("inline_data")
-                if blob and blob.get("data"):
-                    return base64.b64decode(blob["data"])
-            last = RuntimeError(f"no image in Gemini reply: {json.dumps(d)[:300]}")
+            msg = ((d.get("choices") or [{}])[0]).get("message") or {}
+            for img in msg.get("images") or []:
+                url = (img.get("image_url") or {}).get("url", "")
+                if url.startswith("data:image"):
+                    return base64.b64decode(url.split(",", 1)[1])
+            last = RuntimeError(f"no image in OpenRouter reply: {json.dumps(d)[:300]}")
         except urllib.error.HTTPError as e:
-            last = RuntimeError(f"Gemini HTTP {e.code}: {e.read()[:300]!r}")
-            if e.code in (400, 401, 403):
+            last = RuntimeError(f"OpenRouter HTTP {e.code}: {e.read()[:300]!r}")
+            if e.code in (400, 401, 402, 403):
                 break
     raise last
 
 
 def draw(script, outdir):
-    key, bible = gemini_key(), character_bible()
+    key, bible = image_key(), character_bible()
     ref_file = PROFILE / "assets/comic/character_reference.png"
     ref = ref_file.read_bytes() if ref_file.exists() else None
     style = " Thick black outlines, flat colors, simple background, no text, letters or logos anywhere in the frame."
@@ -408,12 +417,12 @@ def draw(script, outdir):
             text = ("Single square comic panel. The attached image (if any) is the recurring developer from earlier weeks: "
                     "draw the SAME person (same face, hair, skin, teal t-shirt, NO glasses), new pose and scene.\n\n"
                     f"Design bible:\n{bible}\n\nSCENE:\n{scene}")
-            png = gemini_image(key, text, ref)
+            png = draw_image(key, text, ref)
             first = png
         else:
             text = ("The attached image is panel 1 of this week's strip. Keep the protagonist IDENTICAL (face, hair, skin, "
                     "clothes, no glasses) and the same art style. Draw only the next panel:\n" + scene)
-            png = gemini_image(key, text, first)
+            png = draw_image(key, text, first)
         (outdir / f"{i}.png").write_bytes(png)
         log(f"panel {i}: {len(png) // 1024} KB")
 
@@ -530,7 +539,7 @@ def make(publish_it, force=False):
         return 0
     if publish_it and not (PROFILE / ".git").exists():
         raise NotSetUp(f"no profile repo clone at {PROFILE} (gh repo clone {OWNER}/{REPO} {PROFILE})")
-    gemini_key()
+    image_key()
     f = facts()
     script, with_themes = safe_script(f)
     outdir = Path(tempfile.mkdtemp(prefix="life-comic-"))

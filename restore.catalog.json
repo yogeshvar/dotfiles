@@ -1505,7 +1505,7 @@
   "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
   "Back up ~/.config/vault/git-crypt.key in your password manager (without it Finance/ can't be decrypted on another machine)",
   "Obsidian vault: clone your private vault repo to ~/Documents/Obsidian Vault, then `git-crypt unlock <key>` (key from your password manager) before vault-sync runs",
-  "Weekly comic: clone your profile repo to ~/Work/Projects/profile and store the Gemini key with `security add-generic-password -a \"$USER\" -s gemini-api-key -w`",
+  "Weekly comic: clone your profile repo to ~/Work/Projects/profile and copy your OpenRouter key and store it with `security add-generic-password -U -a \"$USER\" -s openrouter-api-key -w \"$(pbpaste)\"`",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
   "Hermes: run `hermes setup` to pick a model provider and add your API key",
   "Terminal apps: `atuin import auto`, `gcalcli init`, `spotify_player authenticate`, `aerc` (account wizard)",
