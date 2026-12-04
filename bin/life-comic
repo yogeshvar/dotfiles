@@ -1,26 +1,29 @@
 #!/opt/homebrew/bin/python3
-"""life-comic — a weekly 3-panel comic about my week, for the GitHub profile README.
+"""life-comic — a daily 3-panel comic about my day, for the GitHub profile README.
 
-    life-comic             status: last strip, whether this week's is done
-    life-comic facts       print this week's sanitized facts (what the comic is allowed to know)
-    life-comic preview     make a strip into a temp folder and open it; publishes nothing
-    life-comic run         make and publish this week's strip, unless it's already done
-    life-comic redo        make and publish this week's strip again
-    life-comic revert      undo the last published strip (git revert + push)
+    life-comic                    status: last strip, whether today's is done
+    life-comic facts [DAY]        print a day's sanitized facts (what the comic is allowed to know)
+    life-comic preview [DAY]      make a strip into a temp folder and open it; publishes nothing
+    life-comic run [DAY]          make and publish the strip for DAY (default today), unless already done
+    life-comic redo [DAY]         make and publish it again
+    life-comic revert             undo the last published strip (git revert + push)
+DAY is YYYY-MM-DD, "today" or "yesterday".
 
-What it knows, all read on this Mac:
-  * AI usage for the last 7 days: Claude Code (sessions, tokens, tools, late nights, % of the
-    weekly limit), Grok (sessions, tokens, cost), opencode (tokens, cost).
-  * 3-5 vague themes that Claude Haiku writes from the Summary of this week's non-client chat notes.
-Only those facts go into the prompts. A privacy gate checks the facts and the finished script
-for secrets, client names (CLIENT_DIRS / CLIENT_LABEL), money and BLOCK_WORDS
-(~/.config/second-brain/config); if it trips, the themes are dropped and the strip is about usage only.
+What it knows, all read on this Mac, for that one day:
+  * AI usage: Claude Code (sessions, prompts, tokens, tools, late nights; % of the weekly limit when
+    it's today), Grok (sessions, tokens), opencode (tokens, today only).
+  * 2-4 vague themes that Claude Haiku writes from the Summary of that day's non-client chat notes
+    (the ones the day's Daily note links to).
+Days with no chats and no AI use get no strip. Only those facts go into the prompts. A privacy gate
+checks the facts and the finished script for secrets, client names (CLIENT_DIRS / CLIENT_LABEL),
+money and BLOCK_WORDS (~/.config/second-brain/config); if it trips, the themes are dropped and the
+strip is about usage only.
 
 Claude writes the strip; Gemini draws it through OpenRouter (key in $OPENROUTER_API_KEY or the Keychain,
 service "openrouter-api-key"; COMIC_IMAGE_MODEL picks another image model).
 Publishing writes into the profile repo clone (PROFILE_REPO, default ~/Work/Projects/profile),
-archives last week's strip into COMIC_BOOK.md, updates the README and pushes.
-brain-daily runs `life-comic run` on Mondays (catching up if the Mac was off).
+archives the previous strip into COMIC_BOOK.md, updates the README and pushes.
+brain-daily runs `life-comic run <day>` after the 21:00 chats step (catching up if the Mac was off).
 """
 import base64
 import collections
@@ -77,8 +80,8 @@ def active_hours(ts, gap=1800):
     return sum(min((b - a).total_seconds(), gap) for a, b in zip(ts, ts[1:])) / 3600
 
 
-def claude_usage(since):
-    """Last-7-days Claude Code numbers from ~/.claude/projects transcripts (+ weekly limit %)."""
+def claude_usage(since, until):
+    """Claude Code numbers for [since, until) from ~/.claude/projects transcripts (+ weekly limit % if live)."""
     seen_msgs, tools, models = set(), collections.Counter(), collections.Counter()
     out_tok = in_tok = 0
     sessions = collections.defaultdict(list)  # session -> local datetimes of human prompts
@@ -95,7 +98,7 @@ def claude_usage(since):
                     t = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
                 except (ValueError, KeyError):
                     continue
-                if t < since:
+                if t < since or t >= until:
                     continue
                 m = d.get("message") or {}
                 if d.get("type") == "assistant":
@@ -121,12 +124,12 @@ def claude_usage(since):
     night = [t for t in prompts if t.hour < 5]
     latest = max(night, key=lambda t: (t.hour, t.minute), default=None) or max(prompts, key=lambda t: (t.hour, t.minute), default=None)
     longest = max((active_hours(ts) for ts in sessions.values() if ts), default=0)
-    days = collections.Counter(t.strftime("%A") for t in prompts)
     limit = None
-    r = run([str(cn.CLAUDE), "-p", "/usage", "--output-format", "text", "--no-session-persistence"], timeout=90, cwd=str(CACHE))
-    m = re.search(r"Current week \(all models\):\s*(\d+)%", r.stdout or "")
-    if m:
-        limit = int(m[1])
+    if datetime.now(timezone.utc) < until:   # /usage only says how things stand right now
+        r = run([str(cn.CLAUDE), "-p", "/usage", "--output-format", "text", "--no-session-persistence"], timeout=90, cwd=str(CACHE))
+        m = re.search(r"Current week \(all models\):\s*(\d+)%", r.stdout or "")
+        if m:
+            limit = int(m[1])
     return {
         "sessions": len(sessions),
         "prompts": len(prompts),
@@ -135,21 +138,20 @@ def claude_usage(since):
         "top_tools": [f"{k} ×{v}" for k, v in tools.most_common(4)],
         "models": [k.replace("claude-", "") for k, _ in models.most_common(3)],
         "sessions_after_midnight": len({s for s, ts in sessions.items() if any(t.hour < 5 for t in ts)}),
-        "latest_prompt": latest.strftime("%a %H:%M") if latest else None,
+        "latest_prompt": latest.strftime("%H:%M") if latest else None,
         "longest_session_hours": round(longest, 1),
-        "busiest_day": days.most_common(1)[0][0] if days else None,
         "weekly_limit_used_percent": limit,
     }
 
 
-def grok_usage(since):
+def grok_usage(since, until):
     sessions = tokens = 0
     cost = 0.0
     models = collections.Counter()
     for u in (HOME / ".grok/sessions").glob("*/*/usage.json"):
         try:
             d = json.loads(u.read_text())
-            if datetime.fromisoformat(d["updatedAt"]) < since:
+            if not since <= datetime.fromisoformat(d["updatedAt"]) < until:
                 continue
             s = d["session"]
         except (ValueError, KeyError, OSError):
@@ -167,11 +169,13 @@ def grok_usage(since):
             "models": [k for k, _ in models.most_common(2)]}
 
 
-def opencode_usage():
+def opencode_usage(day):
+    if day != datetime.now().date():   # opencode stats only counts back from now
+        return None
     exe = next((p for p in (HOME / ".opencode/bin/opencode", Path("/opt/homebrew/bin/opencode")) if p.exists()), None)
     if not exe:
         return None
-    r = run([str(exe), "stats", "--days", "7", "--cost"], timeout=60, cwd=str(HOME))
+    r = run([str(exe), "stats", "--days", "1", "--cost"], timeout=60, cwd=str(HOME))
     vals = {}
     for key in ("cost", "input", "output"):
         m = re.search(rf"^\s*{key}\s+\$?([\d.]+)([kKmM]?)", r.stdout or "", re.M)
@@ -184,17 +188,17 @@ def opencode_usage():
 
 # ---------------------------------------------------------------- themes + privacy gate
 
-def week_summaries(since):
-    """Summary paragraphs of this week's non-client chat notes (already secret-masked by chat-notes)."""
+def day_summaries(day):
+    """Summary paragraphs of the day's non-client chat notes (already secret-masked by chat-notes)."""
     out = []
-    for f in sorted((cn.VAULT / "Chats").glob("*/*/*.md")):
+    for f in sorted((cn.VAULT / "Chats" / f"{day:%Y/%m}").glob("*.md")):
         text = f.read_text(errors="replace")
         fm = re.match(r"---\n(.*?)\n---", text, re.S)
         if not fm:
             continue
         meta = dict(re.findall(r"^(\w+):\s*(.*)$", fm[1], re.M))
         try:
-            if datetime.fromisoformat(meta.get("date", "")).date() < since.astimezone(LOCAL_TZ).date():
+            if datetime.fromisoformat(meta.get("date", "")).date() != day:
                 continue
         except ValueError:
             continue
@@ -219,6 +223,7 @@ def block_words():
 
 # Themes about these stay private even when vague.
 PERSONAL = re.compile(r"money|financ|budget|bank|salary|invest|spend|tax|phone|address|password|account|privacy|"
+                      r"spam|caller|broker|people.search|opt.?out|identity|doxx|stalk|scam|"
                       r"health|doctor|medic|family|kid|partner|girlfriend|boyfriend|wife|husband", re.I)
 MONEY = re.compile(r"(\$\s?\d)|(\b\d[\d,.]*\s?(usd|dollars|inr|rupees)\b)", re.I)
 
@@ -240,12 +245,12 @@ def themes(summaries):
     if not summaries:
         return []
     prompt = (
-        "Below are short summaries of one person's chats with AI coding assistants this week.\n"
-        "Write 3 to 5 vague, light-hearted themes about what their week was like, for a public comic.\n"
+        "Below are short summaries of one person's chats with AI coding assistants on one day.\n"
+        "Write 2 to 4 vague, light-hearted themes about what their day was like, for a public comic.\n"
         "Rules: no names of people, companies, clients, products other than common dev tools, places, "
         "file names or code. Leave out entirely anything about money or finances, personal security or privacy "
-        "(phone numbers, accounts, passwords), health, family or relationships: only the building and tinkering. Keep each theme under 15 words, "
-        "phrased like 'spent the week ricing the Mac, then undid it for battery life'.\n"
+        "(phone numbers, spam calls, data brokers, accounts, passwords), health, family or relationships: only the building and tinkering. Keep each theme under 15 words, "
+        "phrased like 'spent the morning ricing the Mac, then undid it for battery life'.\n"
         'Reply with ONLY a JSON array of strings.\n\nSUMMARIES:\n' + "\n---\n".join(summaries)[:40000]
     )
     rc, out, err = cn.haiku(prompt)
@@ -254,23 +259,36 @@ def themes(summaries):
         items = [str(x).strip() for x in json.loads(m[0])] if m else []
     except ValueError:
         items = []
-    return [t for t in items if t and not gate(t) and not PERSONAL.search(t)][:5]
+    return [t for t in items if t and not gate(t) and not PERSONAL.search(t)][:4]
 
 
-def facts(now=None):
-    now = now or datetime.now(timezone.utc)
-    since = now - timedelta(days=7)
+def parse_day(arg=None):
+    today = datetime.now().date()
+    if not arg or arg == "today":
+        return today
+    if arg == "yesterday":
+        return today - timedelta(days=1)
+    return datetime.strptime(arg, "%Y-%m-%d").date()
+
+
+def facts(day):
+    since = datetime(day.year, day.month, day.day, tzinfo=LOCAL_TZ)
+    until = since + timedelta(days=1)
     CACHE.mkdir(parents=True, exist_ok=True)
     f = {
-        "week": f"{since.astimezone(LOCAL_TZ):%-d %b} – {now.astimezone(LOCAL_TZ):%-d %b %Y}",
-        "claude_code": claude_usage(since),
-        "grok": grok_usage(since),
-        "opencode": opencode_usage(),
-        "themes": themes(week_summaries(since)),
+        "day": f"{day:%A %-d %B %Y}",
+        "claude_code": claude_usage(since, until),
+        "grok": grok_usage(since, until),
+        "opencode": opencode_usage(day),
+        "themes": themes(day_summaries(day)),
     }
     if gate(json.dumps(f["claude_code"]) + json.dumps(f["grok"])):  # tool names etc. should never trip, but check
         f["claude_code"]["top_tools"] = []
     return f
+
+
+def quiet_day(f):
+    return not f["themes"] and not f["claude_code"]["sessions"] and not f["grok"]["sessions"]
 
 
 def human(n):
@@ -279,11 +297,14 @@ def human(n):
 
 def usage_line(f):
     c, g, o = f["claude_code"], f["grok"], f["opencode"]
-    parts = [f"🤖 **{c['sessions']} Claude Code sessions** · {human(c['output_tokens'])} tokens written"]
+    parts = [f"🤖 **{c['sessions']} Claude Code session{'s' if c['sessions'] != 1 else ''}** · "
+             f"{c['prompts']} prompts · {human(c['output_tokens'])} tokens written"]
     if c["weekly_limit_used_percent"] is not None:
-        parts.append(f"{c['weekly_limit_used_percent']}% of the weekly limit")
+        parts.append(f"{c['weekly_limit_used_percent']}% of the weekly limit used so far")
     if c["sessions_after_midnight"]:
-        parts.append(f"{c['sessions_after_midnight']} after midnight (latest {c['latest_prompt']})")
+        parts.append(f"up past midnight ({c['sessions_after_midnight']} late session{'s' if c['sessions_after_midnight'] != 1 else ''})")
+    elif c["latest_prompt"]:
+        parts.append(f"last prompt at {c['latest_prompt']}")
     if c["top_tools"]:
         parts.append("favourite tool: " + c["top_tools"][0].split(" ×")[0])
     line = " · ".join(parts)
@@ -292,7 +313,7 @@ def usage_line(f):
         extra.append(f"🦖 Grok: {g['sessions']} session{'s' if g['sessions'] != 1 else ''}, {human(g['tokens'])} tokens")
     if o and o["tokens"]:
         extra.append(f"🧩 opencode: {human(o['tokens'])} tokens")
-    return f"**{f['week']}**\n\n- {line}\n" + (f"- {' · '.join(extra)}\n" if extra else "")
+    return f"**{f['day']}**\n\n- {line}\n" + (f"- {' · '.join(extra)}\n" if extra else "")
 
 
 # ---------------------------------------------------------------- the strip
@@ -308,11 +329,12 @@ def write_script(f, use_themes=True):
     data = dict(f)
     if not use_themes:
         data["themes"] = []
-    prompt = f"""You write a weekly 3-panel comic strip for a developer's public GitHub profile. Make it genuinely funny.
+    prompt = f"""You write a daily 3-panel comic strip for a developer's public GitHub profile, about ONE day. Make it genuinely funny.
 
-Shape: panel 1 sets up the week, panel 2 escalates, panel 3 lands a punchline (a twist, an absurd image, or a
-self-own). Build ONE little story from the themes of the week, and use the AI-usage numbers as comic details
-(e.g. 187 Bash calls, a 1:57am prompt, 47% of the weekly limit gone by Wednesday) rather than reciting stats.
+Shape: panel 1 sets up the day, panel 2 escalates, panel 3 lands a punchline (a twist, an absurd image, or a
+self-own). Build ONE little story from the themes of the day (or, with no themes, from how they used their
+AI tools), and use the AI-usage numbers as comic details (e.g. 87 Bash calls, a 1:57am prompt, 47% of the
+weekly limit gone) rather than reciting stats.
 Captions: first person, conversational, max 100 characters, no hashtags, at most one number each.
 Ground everything ONLY in the FACTS below. Never invent employers, clients, people or real products beyond
 the AI tools named. Warm and self-deprecating, PG.
@@ -414,13 +436,13 @@ def draw(script, outdir):
     for i, p in enumerate(script["panels"], 1):
         scene = p["image_prompt"].strip() + style
         if first is None:
-            text = ("Single square comic panel. The attached image (if any) is the recurring developer from earlier weeks: "
+            text = ("Single square comic panel. The attached image (if any) is the recurring developer from earlier strips: "
                     "draw the SAME person (same face, hair, skin, teal t-shirt, NO glasses), new pose and scene.\n\n"
                     f"Design bible:\n{bible}\n\nSCENE:\n{scene}")
             png = draw_image(key, text, ref)
             first = png
         else:
-            text = ("The attached image is panel 1 of this week's strip. Keep the protagonist IDENTICAL (face, hair, skin, "
+            text = ("The attached image is panel 1 of today's strip. Keep the protagonist IDENTICAL (face, hair, skin, "
                     "clothes, no glasses) and the same art style. Draw only the next panel:\n" + scene)
             png = draw_image(key, text, first)
         (outdir / f"{i}.png").write_bytes(png)
@@ -429,9 +451,8 @@ def draw(script, outdir):
 
 # ---------------------------------------------------------------- publishing
 
-def issue_id(now=None):
-    y, w, _ = (now or datetime.now(timezone.utc)).date().isocalendar()
-    return f"{y}-W{w:02d}"
+def issue_id(day):
+    return day.isoformat()
 
 
 def strip_table(base, panels):
@@ -489,11 +510,11 @@ def archive_previous(issue):
     log(f"archived {old}")
 
 
-def publish(f, script, outdir):
+def publish(day, f, script, outdir):
     if not (PROFILE / ".git").exists():
         raise NotSetUp(f"no profile repo clone at {PROFILE} (gh repo clone {OWNER}/{REPO} {PROFILE})")
     git("pull", "-q", "--rebase")
-    issue = issue_id()
+    issue = issue_id(day)
     archive_previous(issue)
     latest = PROFILE / "assets/comic/latest"
     latest.mkdir(parents=True, exist_ok=True)
@@ -512,7 +533,7 @@ def publish(f, script, outdir):
         readme = replace_block(readme, "POSTS", posts)
     (PROFILE / "README.md").write_text(readme)
     git("add", "-A", "README.md", "COMIC_BOOK.md", "assets/comic")
-    git("commit", "-q", "-m", f"Weekly comic {issue}: {script['title']}")
+    git("commit", "-q", "-m", f"Daily comic {issue}: {script['title']}")
     git("push", "-q")
     sha = git("rev-parse", "--short", "HEAD")
     save({"issue": issue, "title": script["title"], "commit": sha, "at": datetime.now().isoformat(timespec="seconds")})
@@ -529,18 +550,24 @@ def save(d):
 
 
 def notify(msg):
-    subprocess.run(["osascript", "-e", f'display notification {json.dumps(msg)} with title "Weekly comic"'], check=False)
+    subprocess.run(["osascript", "-e", f'display notification {json.dumps(msg)} with title "Daily comic"'], check=False)
 
 
-def make(publish_it, force=False):
+def make(day, publish_it, force=False):
     st = load()
-    if publish_it and not force and st.get("issue") == issue_id():
+    if publish_it and not force and st.get("issue") == issue_id(day):
         print(f"LIFE_COMIC already {st['issue']}: {st['title']}")
+        return 0
+    if publish_it and not force and st.get("issue", "") > issue_id(day):
+        print(f"LIFE_COMIC skipped {day}: a later day ({st['issue']}) is already up")
         return 0
     if publish_it and not (PROFILE / ".git").exists():
         raise NotSetUp(f"no profile repo clone at {PROFILE} (gh repo clone {OWNER}/{REPO} {PROFILE})")
     image_key()
-    f = facts()
+    f = facts(day)
+    if quiet_day(f):
+        print(f"LIFE_COMIC nothing to draw for {day} (no chats, no AI use)")
+        return 0
     script, with_themes = safe_script(f)
     outdir = Path(tempfile.mkdtemp(prefix="life-comic-"))
     (outdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False))
@@ -554,7 +581,7 @@ def make(publish_it, force=False):
         subprocess.run(["open", str(page)], check=False)
         print(f"preview: {page}")
         return 0
-    issue, sha = publish(f, script, outdir)
+    issue, sha = publish(day, f, script, outdir)
     notify(f"New comic: {script['title']}")
     print(f"LIFE_COMIC published {issue} {sha}: {script['title']}" + ("" if with_themes else " (usage only)"))
     return 0
@@ -572,17 +599,19 @@ def tidy():
 
 
 def main():
-    cmd = (sys.argv[1:] or ["status"])[0]
+    args = sys.argv[1:] or ["status"]
+    cmd = args[0]
     CACHE.mkdir(parents=True, exist_ok=True)
     try:
+        day = parse_day(args[1] if len(args) > 1 else None)
         if cmd == "facts":
-            print(json.dumps(facts(), indent=2, ensure_ascii=False))
+            print(json.dumps(facts(day), indent=2, ensure_ascii=False))
         elif cmd == "preview":
-            return make(False)
+            return make(day, False)
         elif cmd == "run":
-            return make(True)
+            return make(day, True)
         elif cmd == "redo":
-            return make(True, force=True)
+            return make(day, True, force=True)
         elif cmd == "revert":
             st = load()
             if not st.get("commit"):
@@ -595,7 +624,7 @@ def main():
         elif cmd == "status":
             st = load()
             print(f"profile repo: {PROFILE}")
-            print(f"this week:    {issue_id()} " + ("done" if st.get("issue") == issue_id() else "not made yet"))
+            print(f"today:        {issue_id(day)} " + ("done" if st.get("issue") == issue_id(day) else "not made yet"))
             if st:
                 print(f"last strip:   {st.get('issue')} \"{st.get('title')}\" ({st.get('commit')}, {st.get('at')})")
         else:

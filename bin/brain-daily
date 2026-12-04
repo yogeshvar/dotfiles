@@ -13,7 +13,7 @@ step is retried on the next trigger without redoing the others:
   chats  chat-notes --limit 0   every chat that finished since last time
   money  finance repo tools/build.sh, then finance-notes --remind --since <last money run>
   sync   vault-sync             commit + push the vault
-  comic  life-comic run         weekly (Monday 21:00): the profile comic from AI usage + the week's themes
+  comic  life-comic run <day>   the day's profile comic from AI usage + that day's chats (after chats)
 
 One line per run is appended to ~/.cache/brain-daily/runs.tsv (read by `vault`).
 """
@@ -48,7 +48,7 @@ STATE = CACHE / "state.json"
 RUNS = CACHE / "runs.tsv"
 RUN_AT = (21, 0)
 STEPS = ("chats", "money", "sync", "comic")
-WEEKLY = {"comic": 0}  # step -> weekday (Monday) it runs on, at RUN_AT
+WEEKLY = {}  # step -> weekday it runs on (none now; the comic is daily)
 
 
 def now():
@@ -165,11 +165,12 @@ def main():
 
     if "comic" in steps:
         try:
-            r = run([str(BIN / "life-comic"), "run"], timeout=1800)
+            # the day the 21:00 slot belongs to; when catching up after days off, only the latest day gets a strip
+            r = run([str(BIN / "life-comic"), "run", last_slot(t).date().isoformat()], timeout=1800)
             if r.returncode == 0:
                 result["comic"] = "comic ✓"
                 state["comic"] = t.isoformat()
-            elif r.returncode == 2:                # not set up yet (no Gemini key / profile clone): skip this week
+            elif r.returncode == 2:                # not set up yet (no OpenRouter key / profile clone): skip today
                 result["comic"] = "comic skipped (not set up)"
                 state["comic"] = t.isoformat()
             else:
