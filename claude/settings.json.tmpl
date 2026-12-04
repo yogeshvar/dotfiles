@@ -1,0 +1,131 @@
+{
+  "cleanupPeriodDays": 99999,
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f '$HOME/.claude/skills/impeccable/scripts/impeccable' ] || '$HOME/.claude/skills/impeccable/scripts/impeccable' hook",
+            "timeout": 5,
+            "statusMessage": "Preparing build session"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f '$HOME/.claude/skills/impeccable/scripts/impeccable' ] || '$HOME/.claude/skills/impeccable/scripts/impeccable' hook",
+            "timeout": 5,
+            "statusMessage": "Checking UI changes"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f '$HOME/.claude/skills/impeccable/scripts/impeccable' ] || '$HOME/.claude/skills/impeccable/scripts/impeccable' hook",
+            "timeout": 30,
+            "statusMessage": "Design deep pass"
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node '$HOME/.claude/plugins/marketplaces/alexgreensh-token-optimizer/skills/token-optimizer/scripts/statusline.js'"
+  },
+  "enabledPlugins": {
+    "context-board@mod-claude": true,
+    "hyperframes@hyperframes": true,
+    "mole@mole": true,
+    "lemo-opuscar@lemolab": true,
+    "token-optimizer@alexgreensh-token-optimizer": true,
+    "minimalist-entrepreneur@minimalist-entrepreneur": false,
+    "claude-seo@agricidaniel-claude-seo": true,
+    "egm@egm": false,
+    "finance@synced": false,
+    "witness@mod-claude": true
+  },
+  "extraKnownMarketplaces": {
+    "mod-claude": {
+      "source": {
+        "source": "github",
+        "repo": "yogeshvar/mod-claude"
+      }
+    },
+    "hyperframes": {
+      "source": {
+        "source": "github",
+        "repo": "heygen-com/hyperframes"
+      }
+    },
+    "mole": {
+      "source": {
+        "source": "github",
+        "repo": "tw93/mole"
+      }
+    },
+    "lemolab": {
+      "source": {
+        "source": "github",
+        "repo": "lemomo-ai/lemo-opuscar"
+      }
+    },
+    "alexgreensh-token-optimizer": {
+      "source": {
+        "source": "github",
+        "repo": "alexgreensh/token-optimizer"
+      }
+    },
+    "minimalist-entrepreneur": {
+      "source": {
+        "source": "github",
+        "repo": "slavingia/skills"
+      }
+    },
+    "agricidaniel-claude-seo": {
+      "source": {
+        "source": "github",
+        "repo": "AgriciDaniel/claude-seo"
+      }
+    },
+    "awesome-gamedev-agent-skills": {
+      "source": {
+        "source": "github",
+        "repo": "gamedev-skills/awesome-gamedev-agent-skills"
+      }
+    },
+    "pixel-plugin": {
+      "source": {
+        "source": "github",
+        "repo": "willibrandon/pixel-plugin"
+      }
+    },
+    "egm": {
+      "source": {
+        "source": "github",
+        "repo": "google/elephant-goldfish-model"
+      }
+    }
+  },
+  "prefersReducedMotion": true,
+  "verbose": false,
+  "autoMode": {
+    "soft_deny": [
+      "$defaults",
+      "Bash(aws secretsmanager get-secret-value:*) in __HOME__/Work/SIT \u2014 reading secret values is explicitly disallowed by CLAUDE.md",
+      "Bash(aws ssm get-parameter --with-decryption:*) in __HOME__/Work/SIT \u2014 reading decrypted parameters is explicitly disallowed by CLAUDE.md",
+      "Bash(terraform apply:*) under arogyanow/infrastructure/ \u2014 CLAUDE.md states this Terraform is not used operationally and must not be applied"
+    ]
+  },
+  "description": "Impeccable design detector: immediate-tier checks after Edit/Write on UI files, full-rule deep pass on Stop."
+}

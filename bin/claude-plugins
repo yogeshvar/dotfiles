@@ -1,0 +1,52 @@
+#!/bin/sh
+# Install the Claude Code plugins this setup uses. Safe to run again.
+set -eu
+if ! command -v claude >/dev/null 2>&1; then
+  if [ -s "$HOME/.nvm/nvm.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$HOME/.nvm/nvm.sh"
+  fi
+fi
+command -v claude >/dev/null 2>&1
+
+add() {
+  claude plugin marketplace add "$1"
+}
+
+install_user() {
+  claude plugin install "$1" --scope user -y
+}
+
+add yogeshvar/mod-claude
+add heygen-com/hyperframes
+add tw93/mole
+add lemomo-ai/lemo-opuscar
+add alexgreensh/token-optimizer
+add AgriciDaniel/claude-seo
+add slavingia/skills
+add google/elephant-goldfish-model
+
+install_user context-board@mod-claude
+install_user witness@mod-claude
+install_user token-optimizer@alexgreensh-token-optimizer
+install_user claude-seo@agricidaniel-claude-seo
+install_user hyperframes@hyperframes
+install_user mole@mole
+install_user lemo-opuscar@lemolab
+install_user minimalist-entrepreneur@minimalist-entrepreneur
+install_user egm@egm
+
+if [ -d "$HOME/Work/Projects/vavavi" ]; then
+  add gamedev-skills/awesome-gamedev-agent-skills
+  add willibrandon/pixel-plugin
+  (
+    cd "$HOME/Work/Projects/vavavi"
+    claude plugin install router@awesome-gamedev-agent-skills --scope project -y
+    claude plugin install godot@awesome-gamedev-agent-skills --scope project -y
+    claude plugin install pixel-plugin@pixel-plugin --scope project -y
+  )
+fi
+
+# Install can flip enabled flags. The template is the source of truth.
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+"$root/bin/claude-apply"

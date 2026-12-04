@@ -14,6 +14,10 @@ cd ~/dotfiles && ./restore
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
 
+## Claude Code
+
+Settings, skills, and agents live in `claude/` and load in every directory. `./restore` links them (`stow:claude`), writes `~/.claude/settings.json` (`claude-apply`), and installs plugins (`claude-plugins`). If Claude is not logged in during restore, log in and run `claude-plugins`. Edit `claude/settings.json.tmpl`, then run `claude-apply`. Skills from `~/.agents/skills` are linked when that directory exists. Project MCP stays in each repo.
+
 ## Secrets (Lockshelf)
 
 [Lockshelf](https://github.com/yogeshvar/lockshelf) keeps secrets encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.

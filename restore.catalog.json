@@ -1669,6 +1669,46 @@
    ],
    "interactive": false,
    "default": true
+  },
+  {
+   "id": "stow:claude",
+   "group": "Dotfiles",
+   "label": "claude",
+   "kind": "stow",
+   "name": "claude",
+   "desc": "Claude Code skills, agents, and CLAUDE.md. Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "claude-apply",
+   "group": "Dotfiles",
+   "label": "Claude settings",
+   "kind": "shell",
+   "desc": "Write ~/.claude/settings.json and link skills from ~/.agents.",
+   "cmd": "$HOME/dotfiles/bin/claude-apply",
+   "check": "grep -q '\\$HOME/.claude/skills/impeccable' \"$HOME/.claude/settings.json\" && { [ ! -d \"$HOME/.agents/skills/aws-cdk\" ] || [ -L \"$HOME/.claude/skills/aws-cdk\" ]; }",
+   "requires": [
+    "stow:claude"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "claude-plugins",
+   "group": "Dotfiles",
+   "label": "Claude plugins",
+   "kind": "shell",
+   "desc": "Install Claude Code marketplaces and plugins. Needs a Claude login.",
+   "cmd": "$HOME/dotfiles/bin/claude-plugins",
+   "check": "test -d \"$HOME/.claude/plugins/cache/mod-claude/context-board\" && test -d \"$HOME/.claude/plugins/cache/mod-claude/witness\" && { [ ! -d \"$HOME/Work/Projects/vavavi\" ] || test -d \"$HOME/.claude/plugins/cache/awesome-gamedev-agent-skills/godot\"; }",
+   "requires": [
+    "claude-apply",
+    "npm:@anthropic-ai/claude-code"
+   ],
+   "interactive": true,
+   "default": true
   }
  ],
  "manual": [

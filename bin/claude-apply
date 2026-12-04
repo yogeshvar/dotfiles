@@ -1,0 +1,36 @@
+#!/bin/sh
+# Render ~/.claude/settings.json and link shared skills from ~/.agents.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+tmpl=$root/claude/settings.json.tmpl
+mkdir -p "$HOME/.claude"
+python3 - "$tmpl" "$HOME/.claude/settings.json" "$HOME" << 'PY'
+import pathlib, sys
+tmpl, dest, home = sys.argv[1:]
+text = pathlib.Path(tmpl).read_text().replace("__HOME__", home)
+if "__HOME__" in text:
+    raise SystemExit("unfilled __HOME__ in Claude settings")
+pathlib.Path(dest).write_text(text)
+PY
+
+agents=$HOME/.agents/skills
+skills=$HOME/.claude/skills
+shipped=$root/claude/.claude/skills
+mkdir -p "$skills"
+if [ ! -d "$agents" ]; then
+  exit 0
+fi
+for dir in "$agents"/*; do
+  [ -d "$dir" ] || continue
+  name=$(basename "$dir")
+  case $name in
+    hyperframes|hyperframes-cli|hyperframes-registry|media-use) continue ;;
+  esac
+  if [ -e "$shipped/$name" ]; then
+    continue
+  fi
+  if [ -e "$skills/$name" ] && [ ! -L "$skills/$name" ]; then
+    continue
+  fi
+  ln -sfn "../../.agents/skills/$name" "$skills/$name"
+done
