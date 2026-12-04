@@ -146,6 +146,8 @@ brew "glow"          # markdown in the terminal
 brew "mole"          # disk cleanup (mo)
 # Notes app for the second-brain vault
 cask "obsidian"
+brew "age"           # encryption for sec (secrets store)
+brew "age-plugin-se" # Touch ID for sec
 brew "switchaudio-osx"  # output-device picker in sketchybar's volume widget
 cask "steam"
 cask "godot"

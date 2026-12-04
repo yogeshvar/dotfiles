@@ -14,6 +14,16 @@ cd ~/dotfiles && ./restore
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
 
+## Secrets (`sec`)
+
+`bin/sec` keeps secrets encrypted on this machine and syncs them through a private GitHub repo. Touch ID unlocks it on a Mac, a passphrase on Linux. Run `sec` for the commands.
+
+- **First machine:** `sec init`, then `sec import`. Save the recovery passphrase in a password manager: it is the only way back in after a reset.
+- **New machine (Mac or Linux):** install `age` 1.3 or newer, `git`, `python3` and `gh` (Macs also need `age-plugin-se`), run `gh auth login && gh auth setup-git`, then `sec join <you>/sec-store`.
+- **Use:** `sec get NAME`, `sec copy NAME`, `sec run NAME -- command`, `sec restore`.
+
+Secret values and file contents are encrypted; their names are not.
+
 ## Layout
 
 [GNU stow](https://www.gnu.org/software/stow/) packages: each top-level folder mirrors `$HOME` and is symlinked into it (`cd ~/dotfiles && stow kitty` links `kitty/.config/kitty` → `~/.config/kitty`). Edit files in either place — they're the same file. `macos/`, `bin/`, `tests/` are not stow packages.
