@@ -13,6 +13,7 @@ step is retried on the next trigger without redoing the others:
   chats  chat-notes --limit 0   every chat that finished since last time
   money  finance repo tools/build.sh, then finance-notes --remind --since <last money run>
   sync   vault-sync             commit + push the vault
+  comic  life-comic run         weekly (Monday 21:00): the profile comic from AI usage + the week's themes
 
 One line per run is appended to ~/.cache/brain-daily/runs.tsv (read by `vault`).
 """
@@ -46,7 +47,8 @@ CACHE = HOME / ".cache/brain-daily"
 STATE = CACHE / "state.json"
 RUNS = CACHE / "runs.tsv"
 RUN_AT = (21, 0)
-STEPS = ("chats", "money", "sync")
+STEPS = ("chats", "money", "sync", "comic")
+WEEKLY = {"comic": 0}  # step -> weekday (Monday) it runs on, at RUN_AT
 
 
 def now():
@@ -68,9 +70,16 @@ def stamp(state, step):
     return datetime.fromisoformat(v) if v else None
 
 
-def due_steps(state, t):
+def step_slot(step, t):
+    """The most recent time this step should have run: the last 21:00, or for weekly steps the last Monday 21:00."""
     slot = last_slot(t)
-    return [s for s in STEPS if not stamp(state, s) or stamp(state, s) < slot]
+    if step in WEEKLY:
+        slot -= timedelta(days=(slot.weekday() - WEEKLY[step]) % 7)
+    return slot
+
+
+def due_steps(state, t):
+    return [s for s in STEPS if not stamp(state, s) or stamp(state, s) < step_slot(s, t)]
 
 
 def notify(msg):
@@ -96,7 +105,8 @@ def status():
     due = due_steps(state, t)
     print(f"daily run at {RUN_AT[0]:02d}:{RUN_AT[1]:02d}; last 21:00 slot {last_slot(t):%a %d %b %H:%M}")
     for s in STEPS:
-        print(f"  {s:6} last done {ago(stamp(state, s))}{'  (due)' if s in due else ''}")
+        when = " (weekly, Mondays)" if s in WEEKLY else ""
+        print(f"  {s:6} last done {ago(stamp(state, s))}{when}{'  (due)' if s in due else ''}")
     if RUNS.exists():
         print("recent runs:")
         for line in RUNS.read_text().splitlines()[-5:]:
@@ -152,6 +162,20 @@ def main():
 
     # save before syncing, so a sync failure doesn't redo chats/money
     json.dump(state, open(STATE, "w"), indent=1)
+
+    if "comic" in steps:
+        try:
+            r = run([str(BIN / "life-comic"), "run"], timeout=1800)
+            if r.returncode == 0:
+                result["comic"] = "comic ✓"
+                state["comic"] = t.isoformat()
+            elif r.returncode == 2:                # not set up yet (no Gemini key / profile clone): skip this week
+                result["comic"] = "comic skipped (not set up)"
+                state["comic"] = t.isoformat()
+            else:
+                result["comic"] = "comic failed"
+        except Exception as e:  # noqa: BLE001
+            print(f"comic failed: {e}", file=sys.stderr); result["comic"] = "comic failed"
 
     if "sync" in steps:
         try:

@@ -1,0 +1,607 @@
+#!/opt/homebrew/bin/python3
+"""life-comic — a weekly 3-panel comic about my week, for the GitHub profile README.
+
+    life-comic             status: last strip, whether this week's is done
+    life-comic facts       print this week's sanitized facts (what the comic is allowed to know)
+    life-comic preview     make a strip into a temp folder and open it; publishes nothing
+    life-comic run         make and publish this week's strip, unless it's already done
+    life-comic redo        make and publish this week's strip again
+    life-comic revert      undo the last published strip (git revert + push)
+
+What it knows, all read on this Mac:
+  * AI usage for the last 7 days: Claude Code (sessions, tokens, tools, late nights, % of the
+    weekly limit), Grok (sessions, tokens, cost), opencode (tokens, cost).
+  * 3-5 vague themes that Claude Haiku writes from the Summary of this week's non-client chat notes.
+Only those facts go into the prompts. A privacy gate checks the facts and the finished script
+for secrets, client names (CLIENT_DIRS / CLIENT_LABEL), money and BLOCK_WORDS
+(~/.config/second-brain/config); if it trips, the themes are dropped and the strip is about usage only.
+
+Claude (Haiku) writes the strip; Gemini draws it (key in the Keychain, service "gemini-api-key").
+Publishing writes into the profile repo clone (PROFILE_REPO, default ~/Work/Projects/profile),
+archives last week's strip into COMIC_BOOK.md, updates the README and pushes.
+brain-daily runs `life-comic run` on Mondays (catching up if the Mac was off).
+"""
+import base64
+import collections
+import html
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HOME = Path.home()
+BIN = Path(__file__).resolve().parent
+# Reuse chat-notes: private config, secret/client masks, the Haiku runner, the vault path.
+_loader = importlib.machinery.SourceFileLoader("chat_notes", str(BIN / "chat-notes"))
+cn = importlib.util.module_from_spec(importlib.util.spec_from_loader("chat_notes", _loader))
+_loader.exec_module(cn)
+CONF = cn.CONF
+PROFILE = Path(os.path.expanduser(CONF.get("PROFILE_REPO", str(HOME / "Work/Projects/profile"))))
+CACHE = HOME / ".cache/life-comic"
+STATE = CACHE / "state.json"
+LOCAL_TZ = datetime.now().astimezone().tzinfo
+IMAGE_MODEL = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
+SITE = "https://yogeshvar.github.io"
+OWNER, REPO, BRANCH = "yogeshvar", "yogeshvar", "master"
+RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}"
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+def run(cmd, timeout=120, cwd=None, input=None):
+    env = dict(os.environ, PATH=f"/opt/homebrew/bin:{HOME}/.local/bin:/usr/bin:/bin:" + os.environ.get("PATH", ""))
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=env, input=input)
+
+
+# ---------------------------------------------------------------- usage facts
+
+INTERNAL_TOOLS = {"update_plan", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "ToolSearch",
+                  "EnterPlanMode", "ExitPlanMode", "SendFeedback", "ScheduleWakeup"}
+
+
+def active_hours(ts, gap=1800):
+    """Time actually spent in a session: prompt-to-prompt gaps over 30 minutes don't count."""
+    ts = sorted(ts)
+    return sum(min((b - a).total_seconds(), gap) for a, b in zip(ts, ts[1:])) / 3600
+
+
+def claude_usage(since):
+    """Last-7-days Claude Code numbers from ~/.claude/projects transcripts (+ weekly limit %)."""
+    seen_msgs, tools, models = set(), collections.Counter(), collections.Counter()
+    out_tok = in_tok = 0
+    sessions = collections.defaultdict(list)  # session -> local datetimes of human prompts
+    cutoff = since.timestamp() - 86400
+    for f in (HOME / ".claude/projects").glob("*/*.jsonl"):
+        if f.stat().st_mtime < cutoff:
+            continue
+        with open(f, errors="replace") as fh:
+            for line in fh:
+                if '"timestamp"' not in line:
+                    continue
+                try:
+                    d = json.loads(line)
+                    t = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
+                except (ValueError, KeyError):
+                    continue
+                if t < since:
+                    continue
+                m = d.get("message") or {}
+                if d.get("type") == "assistant":
+                    mid = m.get("id")
+                    if mid in seen_msgs:
+                        continue
+                    seen_msgs.add(mid)
+                    u = m.get("usage") or {}
+                    out_tok += u.get("output_tokens") or 0
+                    in_tok += sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+                    if m.get("model") and not m["model"].startswith("<"):
+                        models[m["model"]] += 1
+                    for c in m.get("content") or []:
+                        if isinstance(c, dict) and c.get("type") == "tool_use":
+                            name = c.get("name", "?").split("__")[-1]   # mcp__server__tool -> tool
+                            if name not in INTERNAL_TOOLS:
+                                tools[name] += 1
+                elif d.get("type") == "user" and not d.get("isSidechain") and d.get("entrypoint") != "sdk-cli":
+                    c = m.get("content")
+                    if isinstance(c, str) and c.strip() and not c.lstrip().startswith("<"):
+                        sessions[d.get("sessionId")].append(t.astimezone(LOCAL_TZ))
+    prompts = [t for ts in sessions.values() for t in ts]
+    night = [t for t in prompts if t.hour < 5]
+    latest = max(night, key=lambda t: (t.hour, t.minute), default=None) or max(prompts, key=lambda t: (t.hour, t.minute), default=None)
+    longest = max((active_hours(ts) for ts in sessions.values() if ts), default=0)
+    days = collections.Counter(t.strftime("%A") for t in prompts)
+    limit = None
+    r = run([str(cn.CLAUDE), "-p", "/usage", "--output-format", "text", "--no-session-persistence"], timeout=90, cwd=str(CACHE))
+    m = re.search(r"Current week \(all models\):\s*(\d+)%", r.stdout or "")
+    if m:
+        limit = int(m[1])
+    return {
+        "sessions": len(sessions),
+        "prompts": len(prompts),
+        "output_tokens": out_tok,
+        "tokens_read": in_tok,
+        "top_tools": [f"{k} ×{v}" for k, v in tools.most_common(4)],
+        "models": [k.replace("claude-", "") for k, _ in models.most_common(3)],
+        "sessions_after_midnight": len({s for s, ts in sessions.items() if any(t.hour < 5 for t in ts)}),
+        "latest_prompt": latest.strftime("%a %H:%M") if latest else None,
+        "longest_session_hours": round(longest, 1),
+        "busiest_day": days.most_common(1)[0][0] if days else None,
+        "weekly_limit_used_percent": limit,
+    }
+
+
+def grok_usage(since):
+    sessions = tokens = 0
+    cost = 0.0
+    models = collections.Counter()
+    for u in (HOME / ".grok/sessions").glob("*/*/usage.json"):
+        try:
+            d = json.loads(u.read_text())
+            if datetime.fromisoformat(d["updatedAt"]) < since:
+                continue
+            s = d["session"]
+        except (ValueError, KeyError, OSError):
+            continue
+        tokens += s.get("totalTokens") or 0
+        cost += (s.get("costUsdTicks") or 0) / 1e10
+        models[s.get("primaryModelId") or "?"] += 1
+        try:
+            summ = json.loads((u.parent / "summary.json").read_text())
+            if summ.get("agent_name", "grok-build-plan") == "grok-build-plan":
+                sessions += 1
+        except (ValueError, OSError):
+            sessions += 1
+    return {"sessions": sessions, "tokens": tokens, "cost_usd": round(cost, 2),
+            "models": [k for k, _ in models.most_common(2)]}
+
+
+def opencode_usage():
+    exe = next((p for p in (HOME / ".opencode/bin/opencode", Path("/opt/homebrew/bin/opencode")) if p.exists()), None)
+    if not exe:
+        return None
+    r = run([str(exe), "stats", "--days", "7", "--cost"], timeout=60, cwd=str(HOME))
+    vals = {}
+    for key in ("cost", "input", "output"):
+        m = re.search(rf"^\s*{key}\s+\$?([\d.]+)([kKmM]?)", r.stdout or "", re.M)
+        if m:
+            vals[key] = float(m[1]) * {"k": 1e3, "m": 1e6}.get(m[2].lower(), 1)
+    if not vals:
+        return None
+    return {"tokens": int(vals.get("input", 0) + vals.get("output", 0)), "cost_usd": round(vals.get("cost", 0), 2)}
+
+
+# ---------------------------------------------------------------- themes + privacy gate
+
+def week_summaries(since):
+    """Summary paragraphs of this week's non-client chat notes (already secret-masked by chat-notes)."""
+    out = []
+    for f in sorted((cn.VAULT / "Chats").glob("*/*/*.md")):
+        text = f.read_text(errors="replace")
+        fm = re.match(r"---\n(.*?)\n---", text, re.S)
+        if not fm:
+            continue
+        meta = dict(re.findall(r"^(\w+):\s*(.*)$", fm[1], re.M))
+        try:
+            if datetime.fromisoformat(meta.get("date", "")).date() < since.astimezone(LOCAL_TZ).date():
+                continue
+        except ValueError:
+            continue
+        project = meta.get("project", "").strip('"')
+        if project == cn.CLIENT_LABEL or project.startswith(cn.CLIENT_LABEL + "-") or "client" in meta.get("tags", ""):
+            continue
+        m = re.search(r"## Summary\n(.*?)(?=\n## |\Z)", text, re.S)
+        if m:
+            out.append(cn.mask(m[1].strip()))
+    return out
+
+
+def block_words():
+    words = {cn.CLIENT_LABEL} if cn.CLIENT_LABEL and cn.CLIENT_LABEL != "client" else set()
+    for d in cn.CLIENT_DIRS:
+        words.add(d.name)
+        if d.is_dir():
+            words.update(p.name for p in d.iterdir() if p.is_dir() and not p.name.startswith("."))
+    words.update(w.strip() for w in CONF.get("BLOCK_WORDS", "").split(",") if w.strip())
+    return {w for w in words if len(w) >= 3}
+
+
+# Themes about these stay private even when vague.
+PERSONAL = re.compile(r"money|financ|budget|bank|salary|invest|spend|tax|phone|address|password|account|privacy|"
+                      r"health|doctor|medic|family|kid|partner|girlfriend|boyfriend|wife|husband", re.I)
+MONEY = re.compile(r"(\$\s?\d)|(\b\d[\d,.]*\s?(usd|dollars|inr|rupees)\b)", re.I)
+
+
+def gate(text):
+    """Reasons this text must not be published (empty list = fine)."""
+    hits = []
+    if cn.mask(text, client=True) != text:
+        hits.append("secret/contact/host pattern")
+    if MONEY.search(re.sub(r"\$\d+(\.\d+)? (of|in) (AI|API|tokens|Grok|opencode)", "", text)):
+        hits.append("money")
+    for w in block_words():
+        if re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text, re.I):
+            hits.append(f"blocked word ({w[:2]}…)")
+    return hits
+
+
+def themes(summaries):
+    if not summaries:
+        return []
+    prompt = (
+        "Below are short summaries of one person's chats with AI coding assistants this week.\n"
+        "Write 3 to 5 vague, light-hearted themes about what their week was like, for a public comic.\n"
+        "Rules: no names of people, companies, clients, products other than common dev tools, places, "
+        "file names or code. Leave out entirely anything about money or finances, personal security or privacy "
+        "(phone numbers, accounts, passwords), health, family or relationships: only the building and tinkering. Keep each theme under 15 words, "
+        "phrased like 'spent the week ricing the Mac, then undid it for battery life'.\n"
+        'Reply with ONLY a JSON array of strings.\n\nSUMMARIES:\n' + "\n---\n".join(summaries)[:40000]
+    )
+    rc, out, err = cn.haiku(prompt)
+    m = re.search(r"\[.*\]", out, re.S)
+    try:
+        items = [str(x).strip() for x in json.loads(m[0])] if m else []
+    except ValueError:
+        items = []
+    return [t for t in items if t and not gate(t) and not PERSONAL.search(t)][:5]
+
+
+def facts(now=None):
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(days=7)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f = {
+        "week": f"{since.astimezone(LOCAL_TZ):%-d %b} – {now.astimezone(LOCAL_TZ):%-d %b %Y}",
+        "claude_code": claude_usage(since),
+        "grok": grok_usage(since),
+        "opencode": opencode_usage(),
+        "themes": themes(week_summaries(since)),
+    }
+    if gate(json.dumps(f["claude_code"]) + json.dumps(f["grok"])):  # tool names etc. should never trip, but check
+        f["claude_code"]["top_tools"] = []
+    return f
+
+
+def human(n):
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
+
+
+def usage_line(f):
+    c, g, o = f["claude_code"], f["grok"], f["opencode"]
+    parts = [f"🤖 **{c['sessions']} Claude Code sessions** · {human(c['output_tokens'])} tokens written"]
+    if c["weekly_limit_used_percent"] is not None:
+        parts.append(f"{c['weekly_limit_used_percent']}% of the weekly limit")
+    if c["sessions_after_midnight"]:
+        parts.append(f"{c['sessions_after_midnight']} after midnight (latest {c['latest_prompt']})")
+    if c["top_tools"]:
+        parts.append("favourite tool: " + c["top_tools"][0].split(" ×")[0])
+    line = " · ".join(parts)
+    extra = []
+    if g["sessions"]:
+        extra.append(f"🦖 Grok: {g['sessions']} session{'s' if g['sessions'] != 1 else ''}, {human(g['tokens'])} tokens")
+    if o and o["tokens"]:
+        extra.append(f"🧩 opencode: {human(o['tokens'])} tokens")
+    return f"**{f['week']}**\n\n- {line}\n" + (f"- {' · '.join(extra)}\n" if extra else "")
+
+
+# ---------------------------------------------------------------- the strip
+
+def character_bible():
+    p = PROFILE / "assets/comic/character_bible.txt"
+    return p.read_text().strip() if p.exists() else (
+        "A friendly, slightly tired young developer: round face, bare eyes (never glasses), short neat dark hair, "
+        "plain teal t-shirt with no logo.")
+
+
+def write_script(f, use_themes=True):
+    data = dict(f)
+    if not use_themes:
+        data["themes"] = []
+    prompt = f"""You write a weekly 3-panel comic strip for a developer's public GitHub profile. Make it genuinely funny.
+
+Shape: panel 1 sets up the week, panel 2 escalates, panel 3 lands a punchline (a twist, an absurd image, or a
+self-own). Build ONE little story from the themes of the week, and use the AI-usage numbers as comic details
+(e.g. 187 Bash calls, a 1:57am prompt, 47% of the weekly limit gone by Wednesday) rather than reciting stats.
+Captions: first person, conversational, max 100 characters, no hashtags, at most one number each.
+Ground everything ONLY in the FACTS below. Never invent employers, clients, people or real products beyond
+the AI tools named. Warm and self-deprecating, PG.
+
+The protagonist ("the developer", "they") is always the same person: never describe their looks. No glasses.
+Image prompts: pose, expression, props and a simple background for that panel only. Visual gags are welcome
+(e.g. the AI assistant drawn as a small friendly robot or glowing terminal). No text, letters or logos in the image.
+
+Reply with ONLY JSON:
+{{"title": "short punchy title",
+  "panels": [{{"caption": "...", "image_prompt": "..."}}, {{"caption": "...", "image_prompt": "..."}}, {{"caption": "...", "image_prompt": "..."}}]}}
+
+FACTS:
+{json.dumps(data, indent=1, ensure_ascii=False)}"""
+    out = claude(prompt, "sonnet")
+    m = re.search(r"\{.*\}", out, re.S)
+    try:
+        s = json.loads(m[0]) if m else {}
+    except ValueError:
+        s = {}
+    if len(s.get("panels") or []) != 3 or not s.get("title"):
+        raise RuntimeError(f"bad script from Claude: {out[:300]}")
+    return s
+
+
+def safe_script(f):
+    for use_themes in (True, True, False):
+        if not use_themes and not f["themes"]:
+            break
+        s = write_script(f, use_themes)
+        hits = gate(json.dumps(s, ensure_ascii=False))
+        if not hits:
+            return s, use_themes
+        log("privacy gate:", ", ".join(hits), "- retrying" + ("" if use_themes else " without themes"))
+    raise RuntimeError("privacy gate kept tripping; nothing published")
+
+
+def claude(prompt, model):
+    """One no-tools Claude call (like chat-notes' haiku(), with a choice of model)."""
+    work = CACHE / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    r = run([str(cn.CLAUDE), "-p", "--model", model, "--tools", "", "--no-session-persistence",
+             "--strict-mcp-config", "--output-format", "text"], timeout=600, cwd=str(work), input=prompt)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+class NotSetUp(RuntimeError):
+    pass
+
+
+def gemini_key():
+    r = run(["security", "find-generic-password", "-s", "gemini-api-key", "-w"])
+    key = r.stdout.strip()
+    if not key:
+        raise NotSetUp('no Gemini key: run  security add-generic-password -a "$USER" -s gemini-api-key -w')
+    return key
+
+
+def gemini_image(key, text, ref=None):
+    parts = [{"text": text}]
+    if ref:
+        parts.append({"inline_data": {"mime_type": "image/png", "data": base64.b64encode(ref).decode()}})
+    body = {"contents": [{"parts": parts}],
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"aspectRatio": "1:1"}}}
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{IMAGE_MODEL}:generateContent",
+        data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    last = None
+    for _ in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                d = json.loads(r.read())
+            for p in (d.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+                blob = p.get("inlineData") or p.get("inline_data")
+                if blob and blob.get("data"):
+                    return base64.b64decode(blob["data"])
+            last = RuntimeError(f"no image in Gemini reply: {json.dumps(d)[:300]}")
+        except urllib.error.HTTPError as e:
+            last = RuntimeError(f"Gemini HTTP {e.code}: {e.read()[:300]!r}")
+            if e.code in (400, 401, 403):
+                break
+    raise last
+
+
+def draw(script, outdir):
+    key, bible = gemini_key(), character_bible()
+    ref_file = PROFILE / "assets/comic/character_reference.png"
+    ref = ref_file.read_bytes() if ref_file.exists() else None
+    style = " Thick black outlines, flat colors, simple background, no text, letters or logos anywhere in the frame."
+    first = None
+    for i, p in enumerate(script["panels"], 1):
+        scene = p["image_prompt"].strip() + style
+        if first is None:
+            text = ("Single square comic panel. The attached image (if any) is the recurring developer from earlier weeks: "
+                    "draw the SAME person (same face, hair, skin, teal t-shirt, NO glasses), new pose and scene.\n\n"
+                    f"Design bible:\n{bible}\n\nSCENE:\n{scene}")
+            png = gemini_image(key, text, ref)
+            first = png
+        else:
+            text = ("The attached image is panel 1 of this week's strip. Keep the protagonist IDENTICAL (face, hair, skin, "
+                    "clothes, no glasses) and the same art style. Draw only the next panel:\n" + scene)
+            png = gemini_image(key, text, first)
+        (outdir / f"{i}.png").write_bytes(png)
+        log(f"panel {i}: {len(png) // 1024} KB")
+
+
+# ---------------------------------------------------------------- publishing
+
+def issue_id(now=None):
+    y, w, _ = (now or datetime.now(timezone.utc)).date().isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def strip_table(base, panels):
+    imgs = " | ".join(f"![Panel {i}]({base}/{i}.png)" for i in (1, 2, 3))
+    caps = " | ".join(f"*{p['caption'].strip()}*" for p in panels)
+    return f"| {imgs} |\n|:---:|:---:|:---:|\n| {caps} |\n"
+
+
+def fetch_posts(limit=4):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(SITE + "/", headers={"User-Agent": "life-comic"}), timeout=30) as r:
+            page = r.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, TimeoutError):
+        return None
+    posts, seen = [], set()
+    for href, title in re.findall(r'href="((?:\./)?posts/[^"]+\.html)"[^>]*>([^<]+)<', page):
+        href = href.removeprefix("./")
+        if href not in seen:
+            seen.add(href)
+            posts.append(f"- [{html.unescape(title).strip()}]({SITE}/{href})")
+    return "\n".join(posts[:limit]) + f"\n\n[More on the blog →]({SITE})\n" if posts else None
+
+
+def replace_block(text, name, inner):
+    start, end = f"<!-- {name}_START -->", f"<!-- {name}_END -->"
+    if start not in text:
+        return text
+    return re.sub(re.escape(start) + r".*?" + re.escape(end), lambda _: f"{start}\n{inner}{end}", text, flags=re.S)
+
+
+def git(*args, check=True):
+    r = run(["git", "-C", str(PROFILE), *args], timeout=300)
+    if check and r.returncode:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()[:300]}")
+    return r.stdout.strip()
+
+
+def archive_previous(issue):
+    latest = PROFILE / "assets/comic/latest"
+    meta_f = latest / "meta.json"
+    if not meta_f.exists() or not (latest / "1.png").exists():
+        return
+    prev = json.loads(meta_f.read_text())
+    old = prev.get("issue", "")
+    if not old or old == issue or len(prev.get("panels") or []) != 3:
+        return
+    dest = PROFILE / "assets/comic/archive" / old
+    dest.mkdir(parents=True, exist_ok=True)
+    for n in ("1.png", "2.png", "3.png", "meta.json"):
+        shutil.copy2(latest / n, dest / n)
+    book = PROFILE / "COMIC_BOOK.md"
+    with open(book, "a") as fh:
+        fh.write(f"\n## {old} — {prev.get('title', 'Untitled')}\n\n"
+                 f"{strip_table(f'{RAW}/assets/comic/archive/{old}', prev['panels'])}---\n")
+    log(f"archived {old}")
+
+
+def publish(f, script, outdir):
+    if not (PROFILE / ".git").exists():
+        raise NotSetUp(f"no profile repo clone at {PROFILE} (gh repo clone {OWNER}/{REPO} {PROFILE})")
+    git("pull", "-q", "--rebase")
+    issue = issue_id()
+    archive_previous(issue)
+    latest = PROFILE / "assets/comic/latest"
+    latest.mkdir(parents=True, exist_ok=True)
+    for i in (1, 2, 3):
+        shutil.copy2(outdir / f"{i}.png", latest / f"{i}.png")
+    (latest / "meta.json").write_text(json.dumps(
+        {"issue": issue, "title": script["title"], "panels": [{"caption": p["caption"]} for p in script["panels"]]},
+        indent=2, ensure_ascii=False) + "\n")
+    readme = (PROFILE / "README.md").read_text()
+    stamp = int(datetime.now().timestamp())
+    readme = replace_block(readme, "COMIC_STORY", f"### {script['title']}\n\n"
+                           + strip_table(f"{RAW}/assets/comic/latest", script["panels"]).replace(".png)", f".png?v={stamp})"))
+    readme = replace_block(readme, "THIS_WEEK", usage_line(f))
+    posts = fetch_posts()
+    if posts:
+        readme = replace_block(readme, "POSTS", posts)
+    (PROFILE / "README.md").write_text(readme)
+    git("add", "-A", "README.md", "COMIC_BOOK.md", "assets/comic")
+    git("commit", "-q", "-m", f"Weekly comic {issue}: {script['title']}")
+    git("push", "-q")
+    sha = git("rev-parse", "--short", "HEAD")
+    save({"issue": issue, "title": script["title"], "commit": sha, "at": datetime.now().isoformat(timespec="seconds")})
+    return issue, sha
+
+
+def load():
+    return json.loads(STATE.read_text()) if STATE.exists() else {}
+
+
+def save(d):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(d, indent=1) + "\n")
+
+
+def notify(msg):
+    subprocess.run(["osascript", "-e", f'display notification {json.dumps(msg)} with title "Weekly comic"'], check=False)
+
+
+def make(publish_it, force=False):
+    st = load()
+    if publish_it and not force and st.get("issue") == issue_id():
+        print(f"LIFE_COMIC already {st['issue']}: {st['title']}")
+        return 0
+    if publish_it and not (PROFILE / ".git").exists():
+        raise NotSetUp(f"no profile repo clone at {PROFILE} (gh repo clone {OWNER}/{REPO} {PROFILE})")
+    gemini_key()
+    f = facts()
+    script, with_themes = safe_script(f)
+    outdir = Path(tempfile.mkdtemp(prefix="life-comic-"))
+    (outdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False))
+    draw(script, outdir)
+    if not publish_it:
+        page = outdir / "preview.html"
+        page.write_text(f"<h2>{html.escape(script['title'])}</h2><table><tr>"
+                        + "".join(f"<td><img src='{i}.png' width=300><p><i>{html.escape(p['caption'])}</i></p></td>"
+                                  for i, p in enumerate(script["panels"], 1))
+                        + f"</tr></table><pre>{html.escape(usage_line(f))}</pre>")
+        subprocess.run(["open", str(page)], check=False)
+        print(f"preview: {page}")
+        return 0
+    issue, sha = publish(f, script, outdir)
+    notify(f"New comic: {script['title']}")
+    print(f"LIFE_COMIC published {issue} {sha}: {script['title']}" + ("" if with_themes else " (usage only)"))
+    return 0
+
+
+def tidy():
+    """claude -p leaves empty project folders for the scratch dirs it ran in (nothing is saved); remove them."""
+    for d in (CACHE, CACHE / "work"):
+        stray = HOME / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(d))
+        for x in (stray / "memory", stray):
+            try:
+                x.rmdir()
+            except OSError:
+                pass
+
+
+def main():
+    cmd = (sys.argv[1:] or ["status"])[0]
+    CACHE.mkdir(parents=True, exist_ok=True)
+    try:
+        if cmd == "facts":
+            print(json.dumps(facts(), indent=2, ensure_ascii=False))
+        elif cmd == "preview":
+            return make(False)
+        elif cmd == "run":
+            return make(True)
+        elif cmd == "redo":
+            return make(True, force=True)
+        elif cmd == "revert":
+            st = load()
+            if not st.get("commit"):
+                print("nothing to revert"); return 1
+            git("pull", "-q", "--rebase")
+            git("revert", "--no-edit", st["commit"])
+            git("push", "-q")
+            save({})
+            print(f"reverted {st['issue']} ({st['commit']})")
+        elif cmd == "status":
+            st = load()
+            print(f"profile repo: {PROFILE}")
+            print(f"this week:    {issue_id()} " + ("done" if st.get("issue") == issue_id() else "not made yet"))
+            if st:
+                print(f"last strip:   {st.get('issue')} \"{st.get('title')}\" ({st.get('commit')}, {st.get('at')})")
+        else:
+            print(__doc__); return 1
+    except NotSetUp as e:
+        print(f"LIFE_COMIC not set up: {e}")
+        return 2
+    except Exception as e:  # noqa: BLE001
+        print(f"life-comic: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    finally:
+        tidy()
