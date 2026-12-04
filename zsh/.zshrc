@@ -81,6 +81,7 @@ path=(
   $HOME/.spicetify
 )
 
+alias sec='lockshelf'   # secrets store
 alias psql-start='brew services start postgresql@16'
 alias psql-end='brew services stop postgresql@16'
 

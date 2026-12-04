@@ -774,32 +774,6 @@
    "default": true
   },
   {
-   "id": "brew:age",
-   "group": "CLI tools",
-   "label": "age",
-   "kind": "brew",
-   "name": "age",
-   "desc": "Encryption for the sec secrets store",
-   "requires": [
-    "homebrew"
-   ],
-   "interactive": false,
-   "default": true
-  },
-  {
-   "id": "brew:age-plugin-se",
-   "group": "CLI tools",
-   "label": "age-plugin-se",
-   "kind": "brew",
-   "name": "age-plugin-se",
-   "desc": "Touch ID for the sec secrets store",
-   "requires": [
-    "homebrew"
-   ],
-   "interactive": false,
-   "default": true
-  },
-  {
    "id": "brew:switchaudio-osx",
    "group": "CLI tools",
    "label": "switchaudio-osx",
@@ -950,6 +924,20 @@
    "kind": "cask",
    "name": "pullshelf",
    "desc": "Pull-down shelf for notes, clipboard history and terminals",
+   "requires": [
+    "homebrew",
+    "tap:yogeshvar/tap"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:lockshelf",
+   "group": "Apps",
+   "label": "lockshelf",
+   "kind": "cask",
+   "name": "lockshelf",
+   "desc": "Encrypted secrets store (app and command)",
    "requires": [
     "homebrew",
     "tap:yogeshvar/tap"
@@ -1684,7 +1672,7 @@
   }
  ],
  "manual": [
-  "Secrets: run gh auth login, then sec join <you>/sec-store (recovery passphrase), then sec restore after ./restore has linked the dotfiles",
+  "Secrets: gh auth login && gh auth setup-git, then lockshelf join <you>/lockshelf-store (recovery passphrase), then lockshelf restore after ./restore has linked the dotfiles",
   "Run secrets-icloud backup on the old Mac first (passphrase). It now includes the second-brain config, the git-crypt key, and qutebrowser bookmarks. Confirm the new mac-secrets-*.tar.enc has synced to iCloud, then secrets-icloud restore after ./restore so bookmarks write through the stow link",
   "OpenRouter key (keychain service openrouter-api-key) is not in that archive. Keep iCloud Keychain on, or copy the key into a password manager, and keep a copy of the git-crypt key there too",
   "Atuin history is local only (auto_sync is off) and comes back empty. Shell history in ~/.zsh_history is not backed up",

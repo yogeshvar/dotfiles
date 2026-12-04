@@ -14,15 +14,12 @@ cd ~/dotfiles && ./restore
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
 
-## Secrets (`sec`)
+## Secrets (Lockshelf)
 
-`bin/sec` keeps secrets encrypted on this machine and syncs them through a private GitHub repo. Touch ID unlocks it on a Mac, a passphrase on Linux. Run `sec` for the commands.
+[Lockshelf](https://github.com/yogeshvar/lockshelf) keeps secrets encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.
 
-- **First machine:** `sec init`, then `sec import`. Save the recovery passphrase in a password manager: it is the only way back in after a reset.
-- **New machine (Mac or Linux):** install `age` 1.3 or newer, `git`, `python3` and `gh` (Macs also need `age-plugin-se`), run `gh auth login && gh auth setup-git`, then `sec join <you>/sec-store`.
-- **Use:** `sec get NAME`, `sec copy NAME`, `sec run NAME -- command`, `sec restore`.
-
-Secret values and file contents are encrypted; their names are not.
+- **First machine:** `sec init`, then `secrets-icloud store` to save everything on the backup list. Keep the recovery passphrase in a password manager.
+- **After a reset:** `gh auth login && gh auth setup-git`, `sec join <you>/lockshelf-store`, `sec restore`.
 
 ## Layout
 
