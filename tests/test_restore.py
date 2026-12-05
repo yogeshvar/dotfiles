@@ -54,6 +54,17 @@ class CatalogTests(unittest.TestCase):
             else:
                 self.assertIn(name.split("[")[0], shell_text, line)
 
+    def test_reset_items_order(self):
+        """After a reset: secrets before repos and vault; ~/Work files before the repo clone."""
+        pos = {i["id"]: n for n, i in enumerate(restore.order(self.items))}
+        for first, then in [("secrets", "repos"), ("work-files", "repos"), ("secrets", "vault"),
+                            ("vault", "launchd-agents"), ("cask:ubersicht", "ubersicht-login")]:
+            self.assertLess(pos[first], pos[then], (first, then))
+        by_id = {i["id"]: i for i in self.items}
+        for i in ("secrets", "work-files", "repos", "vault", "ubersicht-login"):
+            self.assertTrue(by_id[i].get("check"), i)
+        self.assertIn("work-backup pull", by_id["repos"]["cmd"])  # notes inside repos come back after the clone
+
     def test_no_third_party_imports(self):
         src = open(os.path.join(ROOT, "restore")).read()
         mods = set(re.findall(r"^(?:import|from) (\w+)", src, re.M))

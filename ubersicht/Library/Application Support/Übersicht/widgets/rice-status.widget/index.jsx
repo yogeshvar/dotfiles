@@ -1,5 +1,5 @@
 // rice-status: desktop island for Übersicht. Data comes from ~/dotfiles/bin/rice-status (local only).
-// Obsidian vault daily sync graph (+ Sync now), restore done or not,
+// Safe-to-reset check, Obsidian vault daily sync graph (+ Sync now), restore done or not,
 // and secrets in Lockshelf (+ Save / Restore). Buttons call `rice-status <action>`, which refreshes this widget.
 import { css, run } from "uebersicht";
 
@@ -20,6 +20,7 @@ export const initialState = { output: "", error: null, busy: null, msg: null };
 export const updateState = (event, prev) => {
   if (event.type === "UB/COMMAND_RAN") return { ...prev, output: event.output, error: event.error };
   if (event.type === "BUSY") return { ...prev, busy: event.what, msg: null };
+  if (event.type === "TOGGLE_RESET") return { ...prev, resetOpen: !prev.resetOpen };
   if (event.type === "DONE") return { ...prev, busy: null, msg: event.msg };
   return prev;
 };
@@ -189,8 +190,27 @@ const Secrets = ({ s = {}, busy, msg, dispatch }) => {
   );
 };
 
+// Safe to reset? Green when everything is on GitHub, Lockshelf or the iCloud work-backup.
+const Reset = ({ rc, open, dispatch }) => {
+  if (!rc) return null;
+  return (
+    <div style={{ marginTop: 8, padding: "6px 8px", borderRadius: 8,
+                  border: `1px solid ${rc.safe ? C.green : C.red}`, cursor: rc.safe ? "default" : "pointer" }}
+         onClick={() => dispatch({ type: "TOGGLE_RESET" })}>
+      <div className={row}>
+        <span style={{ color: rc.safe ? C.green : C.red, fontWeight: 700 }}>
+          {rc.safe ? "✓ safe to reset" : `✗ not safe to reset`}
+        </span>
+        <span className={dim}>{rc.safe ? "" : `${rc.blockers.length} blocker${rc.blockers.length > 1 ? "s" : ""} ${open ? "▾" : "▸"}`}</span>
+      </div>
+      {open && rc.blockers.map((b) => <div key={b} style={{ color: C.fg, whiteSpace: "normal" }}>· {b}</div>)}
+      {open && rc.warnings.map((w) => <div key={w} className={dim} style={{ whiteSpace: "normal" }}>· {w} (employer, not backed up)</div>)}
+    </div>
+  );
+};
+
 // ---------------------------------------------------------------- render
-export const render = ({ output, error, busy, msg }, dispatch) => {
+export const render = ({ output, error, busy, msg, resetOpen }, dispatch) => {
   let d;
   try { d = JSON.parse(output); } catch (e) { d = null; }
   if (error || !d) {
@@ -206,6 +226,7 @@ export const render = ({ output, error, busy, msg }, dispatch) => {
           {t}
         </span>
       </div>
+      <Reset rc={d.reset} open={resetOpen} dispatch={dispatch} />
       <Vault v={d.vault} busy={busy === "vault"} msg={msg} dispatch={dispatch} />
       <Secrets s={d.secrets} busy={busy === "secrets"} msg={msg} dispatch={dispatch} />
       <Restore r={d.restore} />

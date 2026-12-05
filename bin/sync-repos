@@ -1,0 +1,190 @@
+#!/bin/zsh
+# Read repos.yaml and report nested repos.
+# Cloning happens only with --clone, and only for entries with clone: true.
+# Employer Bitbucket repos (private-work: true) are never cloned.
+set -u
+
+# Lives in dotfiles; the manifest is ~/Work/repos.yaml (private, restored by `work-backup pull`).
+root=${WORK_ROOT:-$HOME/Work}
+manifest=${REPOS_MANIFEST:-$HOME/Work/repos.yaml}
+do_clone=0
+only=""
+
+usage() {
+  print "Usage: sync-repos [--clone] [--only NAME]"
+  print "  Default is read-only. Prints missing, clean, or dirty for each entry."
+  print "  --clone   Clone missing GitHub repos (clone: true) under \$WORK_ROOT (default: ~/Work)."
+  print "  --only    Limit the run to one repo name from repos.yaml."
+  print "  WORK_ROOT overrides the checkout root. REPOS_MANIFEST overrides ~/Work/repos.yaml."
+}
+
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --clone) do_clone=1 ;;
+    --only)
+      shift
+      [[ $# -gt 0 ]] || { print "error: --only needs a repo name" >&2; exit 2 }
+      only=$1
+      ;;
+    --only=*) only=${1#--only=} ;;
+    -h|--help) usage; exit 0 ;;
+    *) print "error: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [[ ! -f $manifest ]]; then
+  print "error: manifest not found: $manifest" >&2
+  exit 1
+fi
+
+typeset -a names categories githubs privates archiveds paths clones pworks remotes
+integer i=0
+
+trim() {
+  local s=$1
+  s=${s## }
+  s=${s%% }
+  if [[ $s == \"*\" ]]; then
+    s=${s#\"}
+    s=${s%\"}
+    s=${s//\\\"/\"}
+  fi
+  print -r -- "$s"
+}
+
+while IFS= read -r line || [[ -n $line ]]; do
+  stripped=$line
+  while [[ $stripped == [[:space:]]* ]]; do
+    stripped=${stripped#?}
+  done
+  [[ $stripped == \#* ]] && continue
+  [[ -z ${line// } ]] && continue
+  if [[ $line == "repos:" ]]; then
+    continue
+  fi
+  if [[ $line == "- name:"* || $line == "  - name:"* ]]; then
+    i+=1
+    names[i]=$(trim "${line#*- name:}")
+    categories[i]=""
+    githubs[i]=""
+    privates[i]=false
+    archiveds[i]=false
+    paths[i]=""
+    clones[i]=false
+    pworks[i]=false
+    remotes[i]=""
+    continue
+  fi
+  key=${line%%:*}
+  key=${key// /}
+  val=$(trim "${line#*:}")
+  case $key in
+    category) categories[i]=$val ;;
+    github) githubs[i]=$val ;;
+    private) privates[i]=$val ;;
+    archived) archiveds[i]=$val ;;
+    path) paths[i]=$val ;;
+    clone) clones[i]=$val ;;
+    private-work) pworks[i]=$val ;;
+    remote) remotes[i]=$val ;;
+    description) ;;
+    *) print "error: unknown field '$key' in $manifest" >&2; exit 1 ;;
+  esac
+done < "$manifest"
+
+if (( i == 0 )); then
+  print "error: no repos in $manifest" >&2
+  exit 1
+fi
+
+report_git() {
+  local dir=$1
+  local branch dirty upstream counts ahead behind
+  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null || print "unknown")
+  dirty=$(git -C "$dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+  if git -C "$dir" rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then
+    upstream=$(git -C "$dir" rev-parse --abbrev-ref '@{upstream}')
+    counts=$(git -C "$dir" rev-list --left-right --count '@{upstream}...HEAD')
+    counts=${counts//$'\t'/ }
+    behind=${counts%% *}
+    ahead=${counts##* }
+    print "branch=$branch upstream=$upstream ahead=$ahead behind=$behind dirty=$dirty"
+  else
+    print "branch=$branch upstream=none ahead=- behind=- dirty=$dirty"
+  fi
+}
+
+integer shown=0 cloned=0 missing=0 dirty_n=0
+
+for (( n=1; n<=i; n++ )); do
+  if [[ -n $only && ${names[n]} != $only ]]; then
+    continue
+  fi
+  shown+=1
+  rel=${paths[n]}
+  dest=""
+  if [[ -n $rel ]]; then
+    dest=$root/$rel
+  fi
+
+  flags=""
+  [[ ${privates[n]} == true ]] && flags="${flags} private"
+  [[ ${archiveds[n]} == true ]] && flags="${flags} archived"
+  [[ ${pworks[n]} == true ]] && flags="${flags} private-work"
+  [[ ${clones[n]} == true ]] && flags="${flags} clone"
+  flags=${flags# }
+
+  if [[ ${pworks[n]} == true ]]; then
+    if [[ -n $dest && -d $dest/.git ]]; then
+      state=$(report_git "$dest")
+      [[ $state == *dirty=0* ]] || dirty_n+=1
+      print "${names[n]}\t$rel\t$flags\t$state"
+    elif [[ -n $dest && -d $dest ]]; then
+      print "${names[n]}\t$rel\t$flags\tpresent, no .git"
+    else
+      missing+=1
+      print "${names[n]}\t${rel:-no-path}\t$flags\tnot cloned (reference only)"
+    fi
+    continue
+  fi
+
+  if [[ -n $dest && -d $dest/.git ]]; then
+    state=$(report_git "$dest")
+    [[ $state == *dirty=0* ]] || dirty_n+=1
+    print "${names[n]}\t$rel\t$flags\t$state"
+    continue
+  fi
+
+  if [[ $do_clone == 1 && ${clones[n]} == true && -n ${githubs[n]} ]]; then
+    if [[ -e $dest && ! -d $dest/.git ]]; then
+      print "${names[n]}\t$rel\t$flags\tskip clone: path exists and is not a git repo" >&2
+      continue
+    fi
+    mkdir -p "${dest:h}"
+    print "clone ${githubs[n]} -> $dest"
+    if gh repo clone "${githubs[n]}" "$dest"; then
+      cloned+=1
+      state=$(report_git "$dest")
+      print "${names[n]}\t$rel\t$flags\t$state"
+    else
+      print "${names[n]}\t$rel\t$flags\tclone failed" >&2
+    fi
+    continue
+  fi
+
+  if [[ -n $dest && -d $dest ]]; then
+    print "${names[n]}\t$rel\t$flags\tpresent, no .git"
+  elif [[ ${clones[n]} == true ]]; then
+    missing+=1
+    print "${names[n]}\t${rel:-no-path}\t$flags\tmissing"
+  else
+    print "${names[n]}\t${rel:-no-path}\t$flags\tnot kept locally"
+  fi
+done
+
+print ""
+print "root=$root manifest=$manifest shown=$shown cloned=$cloned missing_cloneable_or_unseen=$missing dirty_or_changed=$dirty_n"
+if [[ $do_clone == 0 ]]; then
+  print "read-only. Pass --clone to clone entries marked clone: true."
+fi

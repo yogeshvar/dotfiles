@@ -1,0 +1,73 @@
+#!/bin/bash
+# work-backup: copy the loose ~/Work files (the ones not in any GitHub repo) to iCloud Drive and back.
+#
+#   work-backup push      copy ~/Work -> iCloud Drive/Mac Backup/Work   (before a reset; safe any time)
+#   work-backup pull      copy iCloud Drive -> ~/Work                   (after a reset; ./restore runs it)
+#   work-backup status    "ok", or how many local files changed since the last push (rice-status uses it)
+#   work-backup list      the paths that are copied
+#
+# Repos come back from GitHub (sync-repos --clone). Secrets and Personal/finance come back from
+# Lockshelf (secrets-icloud store / lockshelf restore). Nothing here is encrypted, so keep
+# private money data out of PATHS.
+set -euo pipefail
+
+WORK="${WORK_ROOT:-$HOME/Work}"
+DEST="${WORK_BACKUP_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Mac Backup/Work}"
+STAMP="$DEST/.last-push"
+PATHS=(
+  repos.yaml README.md CLAUDE.md .gitignore
+  Archive
+  Projects/YouTube/series
+  Ideas/hardware-idea
+  Projects/perch/IDEA.md Projects/perch/PROSPECT-ANALYSIS.md   # private notes kept out of the public pullshelf repo
+)
+EXCLUDES=(--exclude node_modules --exclude .DS_Store --exclude '.venv*' --exclude __pycache__)
+
+die() { echo "work-backup: $*" >&2; exit 1; }
+
+present() { cd "$WORK"; for p in "${PATHS[@]}"; do if [ -e "$p" ]; then echo "$p"; fi; done; }
+
+case "${1:-}" in
+  push)
+    [ -d "$WORK" ] || die "no $WORK"
+    mkdir -p "$DEST"
+    present | while IFS= read -r p; do
+      mkdir -p "$DEST/$(dirname "$p")"
+      rsync -a --delete "${EXCLUDES[@]}" "$WORK/$p" "$DEST/$(dirname "$p")/"
+    done
+    date '+%Y-%m-%d %H:%M:%S' > "$STAMP"
+    echo "pushed $(present | wc -l | tr -d ' ') paths to $DEST"
+    ;;
+  pull)
+    [ -d "$DEST" ] || die "no backup at $DEST (is iCloud Drive signed in and synced?)"
+    command -v brctl >/dev/null && brctl download "$DEST" >/dev/null 2>&1 || true   # fetch evicted files
+    # wait for iCloud placeholders (*.icloud) to turn into real files, up to 10 minutes
+    for _ in $(seq 120); do
+      [ -z "$(find "$DEST" -name '.*.icloud' -print -quit 2>/dev/null)" ] && break
+      sleep 5
+    done
+    [ -z "$(find "$DEST" -name '.*.icloud' -print -quit 2>/dev/null)" ] || die "iCloud is still downloading; run again later"
+    mkdir -p "$WORK"
+    repo_paths=$(sed -n 's/^ *path: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$DEST/repos.yaml" 2>/dev/null | sort -u || true)
+    for p in "${PATHS[@]}"; do
+      [ -e "$DEST/$p" ] || continue
+      # a file that lives inside a repo waits until that repo is cloned (or the clone would fail)
+      parent=$(dirname "$p")
+      if [ "$parent" != . ] && grep -qx "$parent" <<<"$repo_paths" && [ ! -d "$WORK/$parent/.git" ]; then
+        echo "later (repo not cloned yet): $p"; continue
+      fi
+      mkdir -p "$WORK/$parent"
+      rsync -a "${EXCLUDES[@]}" "$DEST/$p" "$WORK/$(dirname "$p")/"
+    done
+    echo "pulled into $WORK"
+    ;;
+  status)
+    [ -f "$STAMP" ] || { echo "never pushed"; exit 1; }
+    n=$(present | while IFS= read -r p; do
+          find "$WORK/$p" -newer "$STAMP" -type f ! -name .DS_Store ! -path '*/node_modules/*' 2>/dev/null
+        done | wc -l | tr -d ' ')
+    if [ "$n" = 0 ]; then echo "ok (pushed $(cat "$STAMP"))"; else echo "$n files changed since $(cat "$STAMP")"; exit 1; fi
+    ;;
+  list) present ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

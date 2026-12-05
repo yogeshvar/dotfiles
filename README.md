@@ -4,13 +4,29 @@ Keyboard-first, terminal-centric macOS: **kitty** (terminal) + **tmux** (session
 
 ## Fresh Mac
 
+**Before you erase the old Mac,** the desktop widget must say **✓ safe to reset** (or run `rice-status --text`). Safe means:
+- dotfiles and every personal repo in `~/Work/repos.yaml` are committed and pushed;
+- every secret is saved in Lockshelf (`secrets-icloud store`, or the widget's Save button);
+- the Obsidian vault is synced;
+- `work-backup push` has copied the loose `~/Work` files to iCloud Drive.
+
+On the new Mac:
+
 ```sh
 xcode-select --install          # gives you git + python3
 git clone https://github.com/yogeshvar/dotfiles ~/dotfiles
 cd ~/dotfiles && ./restore
 ```
 
-`./restore` is a terminal checklist (stdlib Python only): tick what you want, it installs one item at a time with a live log and ends with a list of manual steps. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Secrets (`~/.ssh`, `~/.aws`, `~/.zshrc.local`, the second-brain config, the git-crypt key, qutebrowser bookmarks) are never in this repo. `secrets-icloud backup` encrypts them. The OpenRouter key stays in the keychain (`openrouter-api-key`): keep iCloud Keychain on, or copy it into a password manager. Run a new backup and confirm it has synced before you erase the disk. Atuin history is local only and comes back empty. `./restore --list` is the list of what gets installed; `INVENTORY.md` is not.
+The items in **Restore my stuff** run in this order:
+1. **Secrets from Lockshelf:** `gh auth login`, `lockshelf join <you>/lockshelf-store` (type the recovery passphrase from your password manager), then `lockshelf restore`. This brings back ~/.ssh, ~/.aws, every `.env`, the git-crypt key, `~/Work/Personal/finance`, the agent-hub config and Claude memory, and puts the OpenRouter key back into Keychain.
+2. **~/Work files from iCloud:** `work-backup pull` brings back repos.yaml, Archive/, the YouTube series media and the private notes.
+3. **Clone my repos:** `sync-repos --clone`. Employer repos are never cloned; use `work-clone`.
+4. **Obsidian vault:** clone it, then run `git-crypt unlock`.
+
+If an item says *blocked*, run `./restore` again after the one it needs. The checklist ends with the manual steps: permissions, logins, and the App Store apps.
+
+`./restore` is a terminal checklist (stdlib Python only). Tick what you want, and it installs one item at a time with a live log. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Atuin history is local only and comes back empty.
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
 
@@ -20,10 +36,12 @@ Settings, skills, and agents live in `claude/` and load in every directory. `./r
 
 ## Secrets (Lockshelf)
 
-[Lockshelf](https://github.com/yogeshvar/lockshelf) keeps secrets encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.
+[Lockshelf](https://github.com/yogeshvar/lockshelf) is the one place for secrets. It keeps them encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.
 
-- **First machine:** `sec init`, then `secrets-icloud store` to save everything on the backup list. Keep the recovery passphrase in a password manager.
-- **After a reset:** `gh auth login && gh auth setup-git`, `sec join <you>/lockshelf-store`, `sec restore`.
+- **What counts as a secret:** `secrets-icloud paths`. That's the ITEMS list in `bin/secrets-icloud`, plus every `.env` under ~/Work and each Claude memory folder.
+- **First machine:** `sec init`, then `secrets-icloud store`, which also saves the OpenRouter key from Keychain. Keep the recovery passphrase in a password manager.
+- **Day to day:** the widget's Secrets section shows anything not saved or changed since it was saved. **Save** stores it, with no Touch ID needed.
+- **After a reset:** the *Secrets from Lockshelf* restore item.
 
 ## Layout
 

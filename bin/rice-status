@@ -8,7 +8,8 @@
   rice-status save-secrets   save unsaved/changed secrets to Lockshelf      (widget button)
 
 Sections:
-  repos    every git repo in ~/Work/repos.yaml (+ ~/Work, dotfiles, vault): dirty files, unpushed commits
+  repos    every git repo in ~/Work/repos.yaml (+ dotfiles, vault): dirty files, unpushed commits
+  reset    safe to erase this Mac? blockers = anything not on GitHub, Lockshelf or the iCloud work-backup
   vault    Obsidian vault: commits per day (26 weeks), synced today, dirty/unpushed, sync job loaded
   restore  done, or the default ./restore items still missing
   secrets  Lockshelf: secret files on disk not saved, changed since saved, saved but not on disk
@@ -42,35 +43,41 @@ def run(cmd, cwd=None, timeout=20):
 # ----------------------------------------------------------------- repos
 
 def repo_paths():
+    """(name, path, employer) for ~/Work, dotfiles, the vault and every repo in ~/Work/repos.yaml."""
     seen, out = set(), []
-    def add(name, p):
+    def add(name, p, employer=False):
         rp = os.path.realpath(p)
         if rp not in seen and os.path.exists(os.path.join(p, ".git")):
-            seen.add(rp); out.append((name, p))
-    add("Work", WORK)
+            seen.add(rp); out.append((name, p, employer))
     add("dotfiles", DOTFILES)
     add("obsidian-vault", VAULT)
     try:
-        name = None
+        entries, cur = [], None
         for line in open(os.path.join(WORK, "repos.yaml")):
             m = re.match(r'\s*-\s*name:\s*"?([^"]+)"?', line)
-            if m: name = m.group(1)
-            m = re.match(r'\s*path:\s*"?([^"]+)"?', line)
-            if m and name: add(name, os.path.join(WORK, m.group(1)))
+            if m:
+                cur = {"name": m.group(1)}; entries.append(cur); continue
+            m = re.match(r'\s*([\w-]+):\s*"?([^"]*)"?\s*$', line)
+            if m and cur is not None:
+                cur[m.group(1)] = m.group(2).strip()
+        for e in entries:
+            if e.get("path"):
+                add(e["name"], os.path.join(WORK, e["path"]), e.get("private-work") == "true")
     except OSError:
         pass
     return out
 
 
-def repo_state(name, path):
+def repo_state(name, path, employer=False):
     code, out = run(["git", "status", "--porcelain=v1", "-b"], cwd=path)
     if code:
-        return {"name": name, "path": path, "error": True}
+        return {"name": name, "path": path, "error": True, "employer": employer}
     lines = out.splitlines()
     head = lines[0] if lines else ""
     files = lines[1:]
     return {
         "name": name, "path": path.replace(HOME, "~"), "branch": head[3:].split("...")[0],
+        "employer": employer, "noUpstream": "..." not in head,
         "modified": sum(1 for f in files if not f.startswith("??")),
         "untracked": sum(1 for f in files if f.startswith("??")),
         "ahead": int((re.search(r"ahead (\d+)", head) or [0, 0])[1]),
@@ -242,6 +249,43 @@ def save_secrets():
         print(run(["lockshelf", "sync"], timeout=120)[1].strip() or "nothing to save")
 
 
+# ----------------------------------------------------------------- reset check
+
+def reset_check(repos, v, sec):
+    """Everything that would be lost if this Mac were erased now. Empty blockers = safe to reset."""
+    blockers, warnings = [], []
+    for r in repos:
+        if r["name"] == "obsidian-vault":
+            continue  # checked below
+        if r.get("error"):
+            blockers.append("%s: git error" % r["name"]); continue
+        lost = []
+        if r["modified"] or r["untracked"]:
+            lost.append("%d uncommitted" % (r["modified"] + r["untracked"]))
+        if r["ahead"]:
+            lost.append("%d unpushed" % r["ahead"])
+        if r["noUpstream"] and not r["employer"] and "/Archive/" not in r["path"]:
+            lost.append("no upstream")
+        if lost:
+            (warnings if r["employer"] else blockers).append("%s: %s" % (r["name"], ", ".join(lost)))
+    if not sec.get("store"):
+        blockers.append("secrets: no Lockshelf store")
+    else:
+        if sec["unsaved"] or sec["stale"]:
+            blockers.append("secrets: %d not saved" % (len(sec["unsaved"]) + len(sec["stale"])))
+        if sec["unpushed"] or sec["uncommitted"] or sec["noRemote"]:
+            blockers.append("secrets: store not pushed")
+    if v.get("present"):
+        if v["dirty"] or v["ahead"]:
+            blockers.append("vault: %d unsaved, %d unpushed" % (v["dirty"], v["ahead"]))
+    else:
+        blockers.append("vault: not found")
+    code, out = run([os.path.join(DOTFILES, "bin", "work-backup"), "status"], timeout=60)
+    if code:
+        blockers.append("work files: " + (out.strip() or "backup failed"))
+    return {"safe": not blockers, "blockers": blockers, "warnings": warnings}
+
+
 # ----------------------------------------------------------------- hub / misc
 
 def hub():
@@ -286,6 +330,12 @@ def text(snap):
         for label, xs in (("not saved", s["unsaved"]), ("changed", s["stale"]), ("not restored", s["notRestored"])):
             for x in xs[:15]:
                 print("    %-12s ~/%s" % (label, x))
+    rc = snap["reset"]
+    print("RESET       " + ("safe to reset ✓" if rc["safe"] else "NOT safe: %d blockers" % len(rc["blockers"])))
+    for b in rc["blockers"]:
+        print("    ✗ " + b)
+    for w in rc["warnings"]:
+        print("    ! " + w + " (employer repo, not backed up)")
     print("HUB         %d running" % len(snap["hub"]))
 
 
@@ -301,8 +351,10 @@ def main():
         refresh_widget(); sys.exit(code)
     if args[:1] == ["save-secrets"]:
         save_secrets(); refresh_widget(); return
-    snap = {"at": int(time.time()), "repos": [repo_state(n, p) for n, p in repo_paths()],
-            "vault": vault(), "restore": restore(fresh="--fresh" in args), "secrets": secrets(), "hub": hub()}
+    repos = [repo_state(n, p, e) for n, p, e in repo_paths()]
+    v, sec = vault(), secrets()
+    snap = {"at": int(time.time()), "repos": repos, "vault": v, "restore": restore(fresh="--fresh" in args),
+            "secrets": sec, "reset": reset_check(repos, v, sec), "hub": hub()}
     text(snap) if "--text" in args else print(json.dumps(snap))
 
 

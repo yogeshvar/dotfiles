@@ -1284,7 +1284,7 @@
    "label": "ubersicht widgets",
    "kind": "stow",
    "name": "ubersicht",
-   "desc": "rice-status desktop widget: repos, mod-claude, vault, restore.",
+   "desc": "rice-status desktop widget: vault sync graph, secrets, restore, safe to reset.",
    "requires": [
     "cask:ubersicht"
    ],
@@ -1571,7 +1571,8 @@
    "cmd": "~/dotfiles/launchd/install.sh",
    "check": "launchctl list | grep -q com.user.brain-daily",
    "requires": [
-    "brew:git-crypt"
+    "brew:git-crypt",
+    "vault"
    ],
    "interactive": false,
    "default": true
@@ -1615,29 +1616,95 @@
    ],
    "interactive": true,
    "default": true
+  },
+  {
+   "id": "ubersicht-login",
+   "group": "macOS",
+   "label": "Übersicht at login",
+   "kind": "shell",
+   "desc": "Start Übersicht (rice-status widget) at login",
+   "cmd": "osascript -e 'tell application \"System Events\" to make login item at end with properties {path:\"/Applications/Übersicht.app\", hidden:true}'",
+   "check": "osascript -e 'tell application \"System Events\" to exists login item \"Übersicht\"' | grep -q true",
+   "requires": [
+    "cask:ubersicht"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "secrets",
+   "group": "Restore my stuff",
+   "label": "Secrets from Lockshelf",
+   "kind": "shell",
+   "desc": "gh login, lockshelf join (recovery passphrase), then put ~/.ssh, ~/.aws, .env files, git-crypt key, finance, agent-hub and Claude memory back; the OpenRouter key goes back into Keychain (openrouter-api-key)",
+   "cmd": "gh auth status >/dev/null 2>&1 || gh auth login; gh auth setup-git; [ -f ~/.config/lockshelf/key.age ] || lockshelf join \"$(gh api user -q .login)/lockshelf-store\"; lockshelf restore; chmod 700 ~/.ssh 2>/dev/null; chmod 600 ~/.ssh/id_* 2>/dev/null; lockshelf ls OPENROUTER_API_KEY | grep -qx OPENROUTER_API_KEY && security add-generic-password -U -a \"$USER\" -s openrouter-api-key -w \"$(lockshelf get OPENROUTER_API_KEY)\"; true",
+   "check": "test -f ~/.config/lockshelf/key.age && test -f ~/.config/vault/git-crypt.key",
+   "requires": [
+    "brew:gh",
+    "cask:lockshelf"
+   ],
+   "interactive": true,
+   "default": true
+  },
+  {
+   "id": "work-files",
+   "group": "Restore my stuff",
+   "label": "~/Work files from iCloud",
+   "kind": "shell",
+   "desc": "repos.yaml, Archive, YouTube series media and other loose ~/Work files (work-backup pull)",
+   "cmd": "~/dotfiles/bin/work-backup pull",
+   "check": "test -f ~/Work/repos.yaml",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "repos",
+   "group": "Restore my stuff",
+   "label": "Clone my repos",
+   "kind": "shell",
+   "desc": "Clone every clone: true repo in ~/Work/repos.yaml (sync-repos --clone). Employer repos are never cloned.",
+   "cmd": "~/dotfiles/bin/sync-repos --clone && ~/dotfiles/bin/work-backup pull",
+   "check": "~/dotfiles/bin/sync-repos 2>/dev/null | grep -q 'missing_cloneable_or_unseen=0'",
+   "requires": [
+    "work-files",
+    "secrets"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "vault",
+   "group": "Restore my stuff",
+   "label": "Obsidian vault",
+   "kind": "shell",
+   "desc": "Clone <you>/obsidian-vault to ~/Documents/Obsidian Vault and unlock Finance/ with the git-crypt key",
+   "cmd": "[ -d \"$HOME/Documents/Obsidian Vault\"/.git ] || gh repo clone \"$(gh api user -q .login)/obsidian-vault\" \"$HOME/Documents/Obsidian Vault\"; cd \"$HOME/Documents/Obsidian Vault\" && git-crypt unlock ~/.config/vault/git-crypt.key",
+   "check": "test -d \"$HOME/Documents/Obsidian Vault\"/.git/git-crypt/keys",
+   "requires": [
+    "secrets",
+    "brew:git-crypt"
+   ],
+   "interactive": false,
+   "default": true
   }
  ],
  "manual": [
-  "Secrets: gh auth login && gh auth setup-git, then lockshelf join <you>/lockshelf-store (recovery passphrase), then lockshelf restore after ./restore has linked the dotfiles",
-  "Run secrets-icloud backup on the old Mac first (passphrase). It now includes the second-brain config, the git-crypt key, and qutebrowser bookmarks. Confirm the new mac-secrets-*.tar.enc has synced to iCloud, then secrets-icloud restore after ./restore so bookmarks write through the stow link",
-  "OpenRouter key (keychain service openrouter-api-key) is not in that archive. Keep iCloud Keychain on, or copy the key into a password manager, and keep a copy of the git-crypt key there too",
+  "Order on a fresh Mac: xcode-select --install; git clone https://github.com/yogeshvar/dotfiles ~/dotfiles; cd ~/dotfiles && ./restore. Items under 'Restore my stuff' need the Lockshelf recovery passphrase (keep it in your password manager); if one is blocked, run ./restore again after it.",
+  "Before a reset, on the old Mac: the widget must say Safe to reset (or run rice-status --text). That means dotfiles and every personal repo pushed, secrets saved in Lockshelf (secrets-icloud store), the vault synced, and work-backup push done and uploaded to iCloud.",
+  "Open Übersicht once: click Open (Gatekeeper), then Allow Documents access so the widget can read the vault",
   "Atuin history is local only (auto_sync is off) and comes back empty. Shell history in ~/.zsh_history is not backed up",
   "These apps are on this Mac and are not installed by ./restore: Google Chrome, Grok Bot, Hermes.app, DeepSeek Harness, Aseprite, IT THINKS!",
-  "These Homebrew packages are installed here and are not in the Brewfile: cloudflared, git-filter-repo, cmake, ninja, ccache, dfu-util, and Homebrew node (nvm is the Node you want)",
-  "Restore ~/.ssh, ~/.aws, ~/.pgpass and ~/.zshrc.local from your encrypted backup",
-  "Run: gh auth login   (and: vercel login)",
+  "Run: vercel login",
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
   "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
-  "Back up ~/.config/vault/git-crypt.key in your password manager (without it Finance/ can't be decrypted on another machine)",
-  "Obsidian vault: clone your private vault repo to ~/Documents/Obsidian Vault, then `git-crypt unlock <key>` (key from your password manager) before vault-sync runs",
-  "Daily comic: clone your profile repo to ~/Work/Projects/profile and copy your OpenRouter key and store it with `security add-generic-password -U -a \"$USER\" -s openrouter-api-key -w \"$(pbpaste)\"`",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
-  "Hermes: run `hermes setup` to pick a model provider and add your API key",
-  "Terminal apps: `atuin import auto`, `gcalcli init`, `spotify_player authenticate`, `aerc` (account wizard)",
+  "Terminal apps: atuin import auto, gcalcli init, spotify_player authenticate, aerc (account wizard)",
   "Install App Store / manual apps: Xcode, Amphetamine, WhatsApp, Steam, UTM, DBeaver, Firefox",
   "Sign in to Spotify / Discord / Telegram / Teams",
   "System Settings: grant Accessibility to kitty and Raycast; turn on Reduce Motion (Accessibility -> Display)",
-  "Clone your repos from GitHub / Bitbucket (work repos: `work-clone`, after setting WORK_DIR in ~/.zshrc.local)",
+  "Employer repos (SIT): work-clone, after setting WORK_DIR in ~/.zshrc.local. Their .env files come back from Lockshelf",
+  "These Homebrew packages are installed here and are not in the Brewfile: cloudflared, git-filter-repo, cmake, ninja, ccache, dfu-util, and Homebrew node (nvm is the Node you want)",
   "Rotate secrets that lived in ~/.zshrc.local (prod DB URL, Bitbucket token)"
  ]
 }
