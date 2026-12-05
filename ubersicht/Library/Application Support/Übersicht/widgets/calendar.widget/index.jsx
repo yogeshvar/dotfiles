@@ -2,7 +2,7 @@
 import { css, run } from "uebersicht";
 
 const PATHS = "PATH=/opt/homebrew/bin:/usr/bin:/bin:$HOME/.local/bin:$HOME/dotfiles/bin:$PATH";
-export const command = `${PATHS} "$HOME/dotfiles/bin/cal-events" --hours 36 --calendar 'Maggie & Grams'`;
+export const command = `${PATHS} "$HOME/dotfiles/bin/cal-events" --hours 168 --calendar 'Maggie & Grams'`;
 export const refreshFrequency = 60 * 1000;
 
 const C = {
@@ -131,7 +131,7 @@ const classify = (events, now) => {
     } else if (sk === tomorrowK) {
       group = "Tomorrow";
     } else {
-      continue;
+      group = `${WEEKDAYS[start.getDay()]} ${start.getDate()} ${MONTHS[start.getMonth()].slice(0, 3)}`;
     }
     items.push({
       title: raw.title ? String(raw.title) : "Untitled",
@@ -214,10 +214,9 @@ const eventsBody = (state) => {
   }
   if (data.error) return <div className={dim} style={{ whiteSpace: "normal" }}>{String(data.error)}</div>;
   const items = classify(Array.isArray(data.events) ? data.events : [], new Date());
-  if (!items.length) return <div className={dim}>Nothing in the next 36h</div>;
-  const groups = ["Today", "Tomorrow"]
-    .map((name) => ({ name, rows: items.filter((ev) => ev.group === name) }))
-    .filter((g) => g.rows.length);
+  if (!items.length) return <div className={dim}>Nothing in the next 7 days</div>;
+  const groups = [...new Set(items.map((ev) => ev.group))]
+    .map((name) => ({ name, rows: items.filter((ev) => ev.group === name) }));
   return (
     <div>
       {groups.map((g) => (
