@@ -1,0 +1,7 @@
+#!/bin/sh
+DIR=$(cd "$(dirname "$0")" && pwd -P)
+BIN="$DIR/.cal-events-bin"
+if [ ! -x "$BIN" ] || [ "$DIR/cal-events.swift" -nt "$BIN" ]; then
+  swiftc -O -o "$BIN" "$DIR/cal-events.swift" >&2 || { echo '{"error":"compile failed"}'; exit 0; }
+fi
+exec "$BIN" "$@"
