@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""rice-status: one JSON snapshot of the Mac's health, for the Übersicht widget.
+"""mac-status: one JSON snapshot of the Mac's health, for the Übersicht widget.
 
-  rice-status                JSON (what the widget reads)
-  rice-status --text         the same, readable in a terminal
-  rice-status --fresh        skip the 30 min restore cache
-  rice-status sync-vault     run vault-sync now, then refresh the widget   (widget button)
-  rice-status save-secrets   save unsaved/changed secrets to Lockshelf      (widget button)
+  mac-status                JSON (what the widget reads)
+  mac-status --text         the same, readable in a terminal
+  mac-status --fresh        skip the 30 min restore cache
+  mac-status sync-vault     run vault-sync now, then refresh the widget   (widget button)
+  mac-status save-secrets   save unsaved/changed secrets to Lockshelf      (widget button)
 
 Sections:
   repos    every git repo in ~/Work/repos.yaml (+ dotfiles, vault): dirty files, unpushed commits
-  reset    safe to erase this Mac? blockers = anything not on GitHub, Lockshelf or the iCloud work-backup
+  reset    safe to erase this Mac? blockers = anything not on GitHub, Lockshelf or the iCloud mac-backup
   vault    Obsidian vault: commits per day (26 weeks), synced today, dirty/unpushed, sync job loaded
   restore  done, or the default ./restore items still missing
   secrets  Lockshelf: secret files on disk not saved, changed since saved, saved but not on disk
@@ -23,11 +23,11 @@ HOME = os.path.expanduser("~")
 WORK = os.path.join(HOME, "Work")
 DOTFILES = os.path.join(HOME, "dotfiles")
 VAULT = os.path.join(HOME, "Documents", "Obsidian Vault")
-CACHE = os.path.join(HOME, ".cache", "rice-status")
+CACHE = os.path.join(HOME, ".cache", "mac-status")
 STORE = os.environ.get("LOCKSHELF_STORE", os.path.join(HOME, ".local", "share", "lockshelf"))
 MANIFEST = os.path.join(CACHE, "secrets-manifest.json")  # sha256 of each file when last saved; 0600
 SKIP = {"node_modules", "agent", "cache", ".DS_Store", "known_hosts.old"}  # same as lockshelf's walk()
-WIDGET = "rice-status-widget-index-jsx"
+WIDGET = "mac-status-widget-index-jsx"
 ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"
            + os.path.join(DOTFILES, "bin") + ":" + os.environ.get("PATH", ""))
 
@@ -150,8 +150,8 @@ def restore(fresh=False):
 # ----------------------------------------------------------------- secrets
 
 def secret_files():
-    """Every file `lockshelf file` would save for the secrets-icloud list, relative to $HOME."""
-    _, out = run([os.path.join(DOTFILES, "bin", "secrets-icloud"), "paths"], timeout=30)
+    """Every file `lockshelf file` would save for the mac-secrets list, relative to $HOME."""
+    _, out = run([os.path.join(DOTFILES, "bin", "mac-secrets"), "paths"], timeout=30)
     files = []
     for rel in out.splitlines():
         top = os.path.join(HOME, rel)
@@ -280,7 +280,7 @@ def reset_check(repos, v, sec):
             blockers.append("vault: %d unsaved, %d unpushed" % (v["dirty"], v["ahead"]))
     else:
         blockers.append("vault: not found")
-    code, out = run([os.path.join(DOTFILES, "bin", "work-backup"), "status"], timeout=60)
+    code, out = run([os.path.join(DOTFILES, "bin", "mac-backup"), "status"], timeout=60)
     if code:
         blockers.append("work files: " + (out.strip() or "backup failed"))
     return {"safe": not blockers, "blockers": blockers, "warnings": warnings}

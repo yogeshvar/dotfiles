@@ -2,7 +2,7 @@
 #
 # launchd/install.sh — background jobs for the Obsidian second brain. Safe to re-run.
 #
-#   com.user.brain-daily   21:00, at login, and an hourly "is it due?" check
+#   com.user.vault-daily   21:00, at login, and an hourly "is it due?" check
 #                          chats + money + sync once a day; catches up after sleep or shutdown
 #   com.user.vault-sync    every hour      commit + push the vault (Finance/ encrypted)
 #
@@ -13,8 +13,8 @@
 set -euo pipefail
 AGENTS="$HOME/Library/LaunchAgents"
 BIN="$HOME/dotfiles/bin"
-JOBS=(brain-daily vault-sync)
-OLD=(chat-notes finance-notes)   # earlier separate jobs, replaced by brain-daily
+JOBS=(vault-daily vault-sync)
+OLD=(chat-notes finance-notes brain-daily)   # earlier job names; unloaded and removed on install
 PATHS="/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 unload() { launchctl bootout "gui/$(id -u)" "$AGENTS/com.user.$1.plist" 2>/dev/null || true; }
@@ -57,8 +57,8 @@ EOF
 PY=/opt/homebrew/bin/python3
 
 # 21:00 daily (launchd runs it at wake if the Mac slept through 21:00), at login (in case
-# it was off), and hourly; brain-daily itself decides whether a run is due.
-write_plist brain-daily "<string>$PY</string><string>$BIN/brain-daily</string>" \
+# it was off), and hourly; vault-daily itself decides whether a run is due.
+write_plist vault-daily "<string>$PY</string><string>$BIN/vault-daily</string>" \
   "  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>0</integer></dict>
   <key>StartInterval</key><integer>3600</integer>
   <key>RunAtLoad</key><true/>"

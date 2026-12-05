@@ -101,5 +101,5 @@ Done. Still manual:
   • Log out and back in for key-repeat, the pointer, and Reduce Motion to take full effect.
   • Reduce Motion is com.apple.Accessibility ReduceMotionEnabled (1 = on).
   • Desktop icons are hidden. Show them again with: defaults write com.apple.finder CreateDesktop -bool true && killall Finder
-  • Battery-life power profile (pmset): sudo ~/dotfiles/bin/power apply
+  • Battery-life power profile (pmset): sudo ~/dotfiles/bin/mac-power apply
 MSG

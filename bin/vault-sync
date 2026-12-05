@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vault-sync — commit and push the Obsidian vault. Runs every 15 min (launchd
+# vault-sync — commit and push the Obsidian vault. Runs every hour (launchd
 # com.user.vault-sync); safe to run by hand any time.
 #
 #   pull --rebase (gets edits made on other devices) → commit if anything changed → push
@@ -60,5 +60,5 @@ if [[ -n "$(git rev-list '@{u}..HEAD' 2>/dev/null)" ]]; then
   if git push -q 2>/tmp/vault-sync.err; then log "pushed"; else log "push failed: $(head -1 /tmp/vault-sync.err)"; exit 1; fi
 fi
 
-# 4. record a good sync (even with nothing to commit) for the rice-status widget's daily graph
+# 4. record a good sync (even with nothing to commit) for the mac-status widget's daily graph
 mkdir -p "$HOME/.cache/vault-sync" && date '+%Y-%m-%d %H:%M:%S' >> "$HOME/.cache/vault-sync/ok"

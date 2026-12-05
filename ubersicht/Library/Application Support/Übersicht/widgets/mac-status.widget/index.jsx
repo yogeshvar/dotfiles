@@ -1,9 +1,9 @@
-// rice-status: desktop island for Übersicht. Data comes from ~/dotfiles/bin/rice-status (local only).
+// mac-status: desktop island for Übersicht. Data comes from ~/dotfiles/bin/mac-status (local only).
 // Safe-to-reset check, Obsidian vault daily sync graph (+ Sync now), restore done or not,
-// and secrets in Lockshelf (+ Save / Restore). Buttons call `rice-status <action>`, which refreshes this widget.
+// and secrets in Lockshelf (+ Save / Restore). Buttons call `mac-status <action>`, which refreshes this widget.
 import { css, run } from "uebersicht";
 
-const BIN = '"$HOME/dotfiles/bin/rice-status"';
+const BIN = '"$HOME/dotfiles/bin/mac-status"';
 const PATHS = "PATH=/opt/homebrew/bin:/usr/bin:/bin:$PATH";
 export const command = `${PATHS} ${BIN}`;
 export const refreshFrequency = 60 * 1000;
@@ -24,8 +24,8 @@ export const updateState = (event, prev) => {
   if (event.type === "DONE") return { ...prev, busy: null, msg: event.msg };
   return prev;
 };
-// Runs a rice-status action; the button shows "…ing" until it ends, then its last output line.
-// rice-status also asks Übersicht to refresh this widget when the action ends.
+// Runs a mac-status action; the button shows "…ing" until it ends, then its last output line.
+// mac-status also asks Übersicht to refresh this widget when the action ends.
 const act = (dispatch, what, cmd) => {
   dispatch({ type: "BUSY", what });
   run(cmd)
@@ -190,7 +190,7 @@ const Secrets = ({ s = {}, busy, msg, dispatch }) => {
   );
 };
 
-// Safe to reset? Green when everything is on GitHub, Lockshelf or the iCloud work-backup.
+// Safe to reset? Green when everything is on GitHub, Lockshelf or the iCloud mac-backup.
 const Reset = ({ rc, open, dispatch }) => {
   if (!rc) return null;
   return (
@@ -214,7 +214,7 @@ export const render = ({ output, error, busy, msg, resetOpen }, dispatch) => {
   let d;
   try { d = JSON.parse(output); } catch (e) { d = null; }
   if (error || !d) {
-    return <div style={{ color: output || error ? C.red : C.dim }}>{output || error ? `rice-status failed: ${String(error || "bad output")}` : "loading…"}</div>;
+    return <div style={{ color: output || error ? C.red : C.dim }}>{output || error ? `mac-status failed: ${String(error || "bad output")}` : "loading…"}</div>;
   }
   const t = new Date(d.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (

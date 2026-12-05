@@ -1,17 +1,17 @@
 #!/bin/zsh
-# Read repos.yaml and report nested repos.
+# mac-repos — check (or --clone) every repo listed in ~/Work/repos.yaml.
 # Cloning happens only with --clone, and only for entries with clone: true.
 # Employer Bitbucket repos (private-work: true) are never cloned.
 set -u
 
-# Lives in dotfiles; the manifest is ~/Work/repos.yaml (private, restored by `work-backup pull`).
+# Lives in dotfiles; the manifest is ~/Work/repos.yaml (private, restored by `mac-backup pull`).
 root=${WORK_ROOT:-$HOME/Work}
 manifest=${REPOS_MANIFEST:-$HOME/Work/repos.yaml}
 do_clone=0
 only=""
 
 usage() {
-  print "Usage: sync-repos [--clone] [--only NAME]"
+  print "Usage: mac-repos [--clone] [--only NAME]"
   print "  Default is read-only. Prints missing, clean, or dirty for each entry."
   print "  --clone   Clone missing GitHub repos (clone: true) under \$WORK_ROOT (default: ~/Work)."
   print "  --only    Limit the run to one repo name from repos.yaml."

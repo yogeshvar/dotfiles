@@ -71,7 +71,7 @@ _cached_init() {   # _cached_init <name> <command...>
 
 ### PATH / tools
 path=(
-  $HOME/dotfiles/bin             # personal scripts (work-dev, work-clone, val, …)
+  $HOME/dotfiles/bin             # personal scripts (sit-dev, sit-clone, val, …)
   /opt/homebrew/opt/postgresql@16/bin
   /opt/homebrew/opt/ruby/bin /opt/homebrew/lib/ruby/gems/4.0.0/bin
   $HOME/.opencode/bin
@@ -82,8 +82,6 @@ path=(
 )
 
 alias sec='lockshelf'   # secrets store
-alias psql-start='brew services start postgresql@16'
-alias psql-end='brew services stop postgresql@16'
 
 # pyenv
 export PYENV_ROOT="$HOME/.pyenv"
@@ -162,7 +160,7 @@ t() {
   fi
 }
 
-### Work repos: WORK_DIR and per-repo aliases live in ~/.zshrc.local (not in git). See bin/work-dev.
+### Work repos: WORK_DIR and per-repo aliases live in ~/.zshrc.local (not in git). See bin/sit-dev.
 
 # Machine-local, NEVER-committed overrides (secrets, DB URLs, etc.).
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local

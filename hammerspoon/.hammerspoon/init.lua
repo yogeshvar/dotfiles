@@ -3,13 +3,13 @@
 --   1-7          switch tab: AeroSpace · kitty · tmux · yazi · nvim · shell · Hammerspoon
 --   esc          close
 --   ctrl+alt+t   Twitch picker: favourites + any channel
--- Data comes from ~/.cache/keys/keys.json (built by ~/dotfiles/bin/keys-gen from the real configs).
+-- Data comes from ~/.cache/keys/keys.json (built by ~/dotfiles/bin/_internal/keys-gen from the real configs).
 
 require("hs.ipc")   -- lets the `hs` command-line tool talk to Hammerspoon
 
 local HOME = os.getenv("HOME")
 local KEYS_JSON = HOME .. "/.cache/keys/keys.json"
-local KEYS_GEN = HOME .. "/dotfiles/bin/keys-gen"
+local KEYS_GEN = HOME .. "/dotfiles/bin/_internal/keys-gen"
 local HTML = HOME .. "/.hammerspoon/overlay.html"
 local LAYERS = { "aerospace", "kitty", "tmux", "yazi", "nvim", "shell", "hammerspoon" }
 

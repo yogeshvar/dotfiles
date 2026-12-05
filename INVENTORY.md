@@ -15,4 +15,4 @@ brew bundle dump --file=-   # what is on this Mac right now
 # compare with Brewfile
 ```
 
-Secrets, the second-brain config, the git-crypt key, and qutebrowser bookmarks are not in this repo. Back them up with `secrets-icloud backup` before a reset.
+Secrets, the second-brain config, the git-crypt key, and qutebrowser bookmarks are not in this repo. Back them up with `mac-secrets backup` before a reset.

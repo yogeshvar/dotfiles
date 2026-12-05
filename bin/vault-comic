@@ -1,12 +1,12 @@
 #!/opt/homebrew/bin/python3
-"""life-comic — a daily 3-panel comic about my day, for the GitHub profile README.
+"""vault-comic — a daily 3-panel comic about my day, for the GitHub profile README.
 
-    life-comic                    status: last strip, whether today's is done
-    life-comic facts [DAY]        print a day's sanitized facts (what the comic is allowed to know)
-    life-comic preview [DAY]      make a strip into a temp folder and open it; publishes nothing
-    life-comic run [DAY]          make and publish the strip for DAY (default today), unless already done
-    life-comic redo [DAY]         make and publish it again
-    life-comic revert             undo the last published strip (git revert + push)
+    vault-comic                    status: last strip, whether today's is done
+    vault-comic facts [DAY]        print a day's sanitized facts (what the comic is allowed to know)
+    vault-comic preview [DAY]      make a strip into a temp folder and open it; publishes nothing
+    vault-comic run [DAY]          make and publish the strip for DAY (default today), unless already done
+    vault-comic redo [DAY]         make and publish it again
+    vault-comic revert             undo the last published strip (git revert + push)
 DAY is YYYY-MM-DD, "today" or "yesterday".
 
 What it knows, all read on this Mac, for that one day:
@@ -24,7 +24,7 @@ Claude writes the strip; Gemini draws it through OpenRouter (key in $OPENROUTER_
 service "openrouter-api-key"; COMIC_IMAGE_MODEL picks another image model).
 Publishing writes into the profile repo clone (PROFILE_REPO, default ~/Work/Projects/profile),
 archives the previous strip into COMIC_BOOK.md, updates the README and pushes.
-brain-daily runs `life-comic run <day>` after the 21:00 chats step (catching up if the Mac was off).
+vault-daily runs `vault-comic run <day>` after the 21:00 chats step (catching up if the Mac was off).
 """
 import base64
 import collections
@@ -45,8 +45,8 @@ from pathlib import Path
 
 HOME = Path.home()
 BIN = Path(__file__).resolve().parent
-# Reuse chat-notes: private config, secret/client masks, the Haiku runner, the vault path.
-_loader = importlib.machinery.SourceFileLoader("chat_notes", str(BIN / "chat-notes"))
+# Reuse vault-chats: private config, secret/client masks, the Haiku runner, the vault path.
+_loader = importlib.machinery.SourceFileLoader("chat_notes", str(BIN / "vault-chats"))
 cn = importlib.util.module_from_spec(importlib.util.spec_from_loader("chat_notes", _loader))
 _loader.exec_module(cn)
 CONF = cn.CONF
@@ -216,7 +216,7 @@ def opencode_usage(day):
 # ---------------------------------------------------------------- themes + privacy gate
 
 def day_summaries(day):
-    """Summary paragraphs of the day's non-client chat notes (already secret-masked by chat-notes)."""
+    """Summary paragraphs of the day's non-client chat notes (already secret-masked by vault-chats)."""
     out = []
     for f in sorted((cn.VAULT / "Chats" / f"{day:%Y/%m}").glob("*.md")):
         text = f.read_text(errors="replace")
@@ -413,7 +413,7 @@ def safe_script(f):
 
 
 def claude(prompt, model):
-    """One no-tools Claude call (like chat-notes' haiku(), with a choice of model)."""
+    """One no-tools Claude call (like vault-chats' haiku(), with a choice of model)."""
     work = CACHE / "work"
     work.mkdir(parents=True, exist_ok=True)
     r = run([str(cn.CLAUDE), "-p", "--model", model, "--tools", "", "--no-session-persistence",
@@ -448,7 +448,7 @@ def draw_image(key, text, ref=None):
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
-                 "HTTP-Referer": f"https://github.com/{OWNER}/{REPO}", "X-Title": "life-comic"})
+                 "HTTP-Referer": f"https://github.com/{OWNER}/{REPO}", "X-Title": "vault-comic"})
     last = None
     for _ in range(4):
         try:
@@ -503,7 +503,7 @@ def strip_table(base, panels):
 
 def fetch_posts(limit=4):
     try:
-        with urllib.request.urlopen(urllib.request.Request(SITE + "/", headers={"User-Agent": "life-comic"}), timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request(SITE + "/", headers={"User-Agent": "vault-comic"}), timeout=30) as r:
             page = r.read().decode("utf-8", "replace")
     except (urllib.error.URLError, TimeoutError):
         return None
@@ -673,7 +673,7 @@ def main():
         print(f"LIFE_COMIC not set up: {e}")
         return 2
     except Exception as e:  # noqa: BLE001
-        print(f"life-comic: {e}", file=sys.stderr)
+        print(f"vault-comic: {e}", file=sys.stderr)
         return 1
     return 0
 

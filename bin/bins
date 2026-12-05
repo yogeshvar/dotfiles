@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""bins — list my scripts in ~/dotfiles/bin, grouped by prefix, with one line each.
+
+    bins          everything
+    bins vault    one group (vault, mac, sit, agent, ...)
+
+Groups: vault-* Obsidian second brain · mac-* this Mac (status, backup, secrets, repos, power)
+sit-* employer repos · grok-*/agent-* AI agents · claude-* Claude Code setup · the rest: terminal and media.
+Helpers that keybindings call live in bin/_internal and are not listed.
+"""
+import os, re, sys
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+GROUPS = [("vault", "Obsidian vault"), ("mac", "This Mac"), ("sit", "Employer repos (SIT)"),
+          ("agent", "AI agents"), ("claude", "Claude Code"), ("", "Terminal and media")]
+GROUP_OF = {"grok": "agent", "agent": "agent", "vault": "vault", "mac": "mac", "sit": "sit", "claude": "claude"}
+TTY = sys.stdout.isatty()
+c = lambda code, s: f"\x1b[{code}m{s}\x1b[0m" if TTY else s
+
+
+def describe(path):
+    try:
+        lines = open(path, errors="replace").read(4000).splitlines()
+    except OSError:
+        return ""
+    for line in lines[1:12]:
+        t = re.sub(r'^\s*(#|"""|//)\s*', "", line).strip().strip('"')
+        if t and not t.startswith(("!", "-*-", "set ", "import ", "from ")):
+            name = os.path.basename(path)
+            t = re.sub(r"^%s(\s*\[[^\]]*\]|\s*<[^>]*>|\s+[a-z|]+)*\s*[—:-]\s*" % re.escape(name), "", t)
+            return t
+    return ""
+
+
+def main():
+    want = sys.argv[1] if len(sys.argv) > 1 else ""
+    names = sorted(n for n in os.listdir(BIN)
+                   if not n.startswith(("_", ".")) and os.path.isfile(os.path.join(BIN, n))
+                   and os.access(os.path.join(BIN, n), os.X_OK))
+    for key, title in GROUPS:
+        rows = [n for n in names if GROUP_OF.get(n.split("-")[0], "") == key]
+        if want and want != key and not (want == "grok" and key == "agent"):
+            continue
+        if not rows:
+            continue
+        print(c("1;35", title))
+        for n in rows:
+            print("  " + c("1", f"{n:<15}") + " " + describe(os.path.join(BIN, n)))
+        print()
+
+
+if __name__ == "__main__":
+    main()

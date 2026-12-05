@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WB = os.path.join(ROOT, "bin", "work-backup")
+WB = os.path.join(ROOT, "bin", "mac-backup")
 
 
 def run(args, work, cloud):

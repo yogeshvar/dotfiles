@@ -63,7 +63,7 @@ class CatalogTests(unittest.TestCase):
         by_id = {i["id"]: i for i in self.items}
         for i in ("secrets", "work-files", "repos", "vault", "ubersicht-login"):
             self.assertTrue(by_id[i].get("check"), i)
-        self.assertIn("work-backup pull", by_id["repos"]["cmd"])  # notes inside repos come back after the clone
+        self.assertIn("mac-backup pull", by_id["repos"]["cmd"])  # notes inside repos come back after the clone
 
     def test_no_third_party_imports(self):
         src = open(os.path.join(ROOT, "restore")).read()

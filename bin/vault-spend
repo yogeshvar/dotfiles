@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# vault-spend <amount> [area] [note…] — add a cash/manual expense to the Obsidian ledger (see vault-money)
+exec "$(dirname "$0")/vault-money" add "$@"

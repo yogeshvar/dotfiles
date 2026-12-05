@@ -44,8 +44,8 @@ outer.top        = [{ monitor."built-in" = 14 }, 50]
 # launch
 alt-enter = 'exec-and-forget open -na kitty'
 alt-backtick = 'exec-and-forget /Applications/kitty.app/Contents/MacOS/kitten quick-access-terminal'
-alt-w = 'exec-and-forget ~/dotfiles/bin/aero-focus python qutebrowser'   # web: focus or open qutebrowser
-alt-o = 'exec-and-forget ~/dotfiles/bin/aero-focus Obsidian Obsidian'    # notes: focus or open Obsidian
+alt-w = 'exec-and-forget ~/dotfiles/bin/_internal/aero-focus python qutebrowser'   # web: focus or open qutebrowser
+alt-o = 'exec-and-forget ~/dotfiles/bin/_internal/aero-focus Obsidian Obsidian'    # notes: focus or open Obsidian
 
 # focus / move / resize  (h j k l)
 alt-h = 'focus left'

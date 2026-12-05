@@ -1,21 +1,21 @@
 #!/opt/homebrew/bin/python3
-"""brain-daily — the once-a-day run for the Obsidian second brain (21:00), with catch-up.
+"""vault-daily — the once-a-day run for the Obsidian second brain (21:00), with catch-up.
 
-    brain-daily            run if one is due (the last 21:00 hasn't been handled yet)
-    brain-daily --force    run now anyway
-    brain-daily --status   show the last runs and whether one is due
+    vault-daily            run if one is due (the last 21:00 hasn't been handled yet)
+    vault-daily --force    run now anyway
+    vault-daily --status   show the last runs and whether one is due
 
-launchd (com.user.brain-daily) starts it at 21:00, at login and every hour; if the Mac was
+launchd (com.user.vault-daily) starts it at 21:00, at login and every hour; if the Mac was
 asleep or off at 21:00, the next trigger finds the run due and catches up on everything
 since the last successful run. Steps, each with its own "last done" stamp so a failed
 step is retried on the next trigger without redoing the others:
 
-  chats  chat-notes --limit 0   every chat that finished since last time
-  money  finance repo tools/build.sh, then finance-notes --remind --since <last money run>
+  chats  vault-chats --limit 0   every chat that finished since last time
+  money  finance repo tools/build.sh, then vault-money --remind --since <last money run>
   sync   vault-sync             commit + push the vault
-  comic  life-comic run <day>   the day's profile comic from AI usage + that day's chats (after chats)
+  comic  vault-comic run <day>   the day's profile comic from AI usage + that day's chats (after chats)
 
-One line per run is appended to ~/.cache/brain-daily/runs.tsv (read by `vault`).
+One line per run is appended to ~/.cache/vault-daily/runs.tsv (read by `vault`).
 """
 import fcntl
 import json
@@ -43,7 +43,7 @@ CONF = load_conf()
 HOME = Path.home()
 BIN = HOME / "dotfiles/bin"
 FIN = Path(CONF.get("FINANCE_DIR", HOME / "finance"))
-CACHE = HOME / ".cache/brain-daily"
+CACHE = HOME / ".cache/vault-daily"
 STATE = CACHE / "state.json"
 RUNS = CACHE / "runs.tsv"
 RUN_AT = (21, 0)
@@ -123,7 +123,7 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        print("brain-daily is already running"); return
+        print("vault-daily is already running"); return
 
     state, t = load(), now()
     steps = list(STEPS) if "--force" in args else due_steps(state, t)
@@ -136,7 +136,7 @@ def main():
     result = {}
     if "chats" in steps:
         try:
-            r = run([str(BIN / "chat-notes"), "--limit", "0"], timeout=3 * 3600)
+            r = run([str(BIN / "vault-chats"), "--limit", "0"], timeout=3 * 3600)
             m = re.search(r"CHAT_NOTES done=(\d+) waiting=(\d+) failed=(\d+)", r.stdout)
             ok = r.returncode == 0 and m and m[3] == "0"
             result["chats"] = f"{m[1] if m else '?'} chats" + ("" if ok else " (some failed)")
@@ -150,7 +150,7 @@ def main():
             ok = True
             if (FIN / "tools/build.sh").exists():
                 ok = run(["/bin/zsh", str(FIN / "tools/build.sh")], timeout=1800, quiet=True).returncode == 0
-            cmd = [str(BIN / "finance-notes"), "--remind"]
+            cmd = [str(BIN / "vault-money"), "--remind"]
             if stamp(state, "money"):
                 cmd += ["--since", stamp(state, "money").isoformat()]
             ok = ok and run(cmd, timeout=600).returncode == 0
@@ -166,7 +166,7 @@ def main():
     if "comic" in steps:
         try:
             # the day the 21:00 slot belongs to; when catching up after days off, only the latest day gets a strip
-            r = run([str(BIN / "life-comic"), "run", last_slot(t).date().isoformat()], timeout=1800)
+            r = run([str(BIN / "vault-comic"), "run", last_slot(t).date().isoformat()], timeout=1800)
             if r.returncode == 0:
                 result["comic"] = "comic ✓"
                 state["comic"] = t.isoformat()

@@ -8,10 +8,10 @@ json="$HOME/.cache/keys/keys.json"
 
 stale=0; [[ -f $json ]] || stale=1
 for f in ~/.config/kitty/kitty.conf ~/.tmux.conf ~/.config/aerospace/aerospace.toml \
-         ~/.config/yazi/keymap.toml ~/dotfiles/bin/keys-gen; do
+         ~/.config/yazi/keymap.toml ~/dotfiles/bin/_internal/keys-gen; do
   [[ -f $f && $f -nt $json ]] && stale=1
 done
-(( stale )) && keys-gen >/dev/null
+(( stale )) && "$HOME/dotfiles/bin/_internal/keys-gen" >/dev/null
 
 python3 -I - "$json" "${1:-}" <<'EOF' | fzf --ansi --no-sort --layout=reverse --height=100% --border=rounded \
   --prompt='key> ' --header='type to search · tool names work too (e.g. "yazi tag") · esc closes' \

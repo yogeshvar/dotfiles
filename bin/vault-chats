@@ -1,11 +1,11 @@
 #!/opt/homebrew/bin/python3
-"""chat-notes — summarize Claude Code and Grok chats into Obsidian notes.
+"""vault-chats — summarize Claude Code and Grok chats into Obsidian notes.
 
-    chat-notes                 summarize finished sessions (at most 12 per run, newest first)
-    chat-notes --dry-run       list what would be summarized
-    chat-notes --limit 3       change the per-run limit (0 = no limit; brain-daily uses 0)
-    chat-notes <file.jsonl>    summarize one session now (Claude .jsonl or Grok chat_history.jsonl)
-    chat-notes --rename        give existing notes short file names (add --dry-run to preview)
+    vault-chats                 summarize finished sessions (at most 12 per run, newest first)
+    vault-chats --dry-run       list what would be summarized
+    vault-chats --limit 3       change the per-run limit (0 = no limit; vault-daily uses 0)
+    vault-chats <file.jsonl>    summarize one session now (Claude .jsonl or Grok chat_history.jsonl)
+    vault-chats --rename        give existing notes short file names (add --dry-run to preview)
 
 Runs every 30 min from launchd (com.user.chat-notes). A session counts as finished
 after 60 min without changes; if you resume it later its note is rebuilt in place.
@@ -390,7 +390,7 @@ tags: [project{", client" if client else ""}]
 Folder: `{where}`
 
 ## Notes
-*Your own notes about this project go here; chat-notes only creates this file, it never edits it.*
+*Your own notes about this project go here; vault-chats only creates this file, it never edits it.*
 
 ## Chats
 ```base
@@ -411,7 +411,7 @@ views:
 """)
 
 
-START, END = "<!-- chats:start (chat-notes rewrites this part) -->", "<!-- chats:end -->"
+START, END = "<!-- chats:start (vault-chats rewrites this part) -->", "<!-- chats:end -->"
 
 
 def write_daily(state, day):
@@ -516,7 +516,7 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        print("chat-notes is already running"); return
+        print("vault-chats is already running"); return
     state = json.load(open(STATE)) if STATE.exists() else {"sessions": {}}
     if "--rename" in args:
         return rename_all(state, dry)
@@ -580,7 +580,7 @@ def main():
         json.dump(state, open(STATE, "w"), indent=1)
         if done or waiting or failed:
             print(f"{done} summarized, {waiting} waiting for the next run, {failed} failed")
-        print(f"CHAT_NOTES done={done} waiting={waiting} failed={failed}")   # read by brain-daily
+        print(f"CHAT_NOTES done={done} waiting={waiting} failed={failed}")   # read by vault-daily
 
 
 if __name__ == "__main__":

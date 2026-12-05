@@ -4,7 +4,7 @@
 #
 #   vault              status + the last 3 days
 #   vault log [days]   longer timeline (default 7)
-#   vault run          run the daily chats + money + sync now (brain-daily --force)
+#   vault run          run the daily chats + money + sync now (vault-daily --force)
 #   vault sync         commit + push now (vault-sync)
 #   vault open         open Home in Obsidian
 #
@@ -13,7 +13,7 @@
 
 set -uo pipefail
 V="${VAULT:-$HOME/Documents/Obsidian Vault}"
-RUNS="$HOME/.cache/brain-daily/runs.tsv"
+RUNS="$HOME/.cache/vault-daily/runs.tsv"
 BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ -t 1 ]]; then
@@ -95,7 +95,7 @@ timeline() {
 case "${1:-}" in
   "")     header; timeline 3 ;;
   log)    header; timeline "${2:-7}" ;;
-  run)    exec "$BIN/brain-daily" --force ;;
+  run)    exec "$BIN/vault-daily" --force ;;
   sync)   "$BIN/vault-sync"; echo; header ;;
   open)   open "obsidian://open?vault=$(basename "$V" | sed 's/ /%20/g')&file=Home" ;;
   -h|--help|help) sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' ;;

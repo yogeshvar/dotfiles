@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# spend <amount> [area] [note…] — add a cash/manual expense to the Obsidian ledger (see finance-notes)
-exec "$(dirname "$0")/finance-notes" add "$@"

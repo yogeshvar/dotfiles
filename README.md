@@ -4,11 +4,11 @@ Keyboard-first, terminal-centric macOS: **kitty** (terminal) + **tmux** (session
 
 ## Fresh Mac
 
-**Before you erase the old Mac,** the desktop widget must say **✓ safe to reset** (or run `rice-status --text`). Safe means:
+**Before you erase the old Mac,** the desktop widget must say **✓ safe to reset** (or run `mac-status --text`). Safe means:
 - dotfiles and every personal repo in `~/Work/repos.yaml` are committed and pushed;
-- every secret is saved in Lockshelf (`secrets-icloud store`, or the widget's Save button);
+- every secret is saved in Lockshelf (`mac-secrets store`, or the widget's Save button);
 - the Obsidian vault is synced;
-- `work-backup push` has copied the loose `~/Work` files to iCloud Drive.
+- `mac-backup push` has copied the loose `~/Work` files to iCloud Drive.
 
 On the new Mac:
 
@@ -20,8 +20,8 @@ cd ~/dotfiles && ./restore
 
 The items in **Restore my stuff** run in this order:
 1. **Secrets from Lockshelf:** `gh auth login`, `lockshelf join <you>/lockshelf-store` (type the recovery passphrase from your password manager), then `lockshelf restore`. This brings back ~/.ssh, ~/.aws, every `.env`, the git-crypt key, `~/Work/Personal/finance`, the agent-hub config and Claude memory, and puts the OpenRouter key back into Keychain.
-2. **~/Work files from iCloud:** `work-backup pull` brings back repos.yaml, Archive/, the YouTube series media and the private notes.
-3. **Clone my repos:** `sync-repos --clone`. Employer repos are never cloned; use `work-clone`.
+2. **~/Work files from iCloud:** `mac-backup pull` brings back repos.yaml, Archive/, the YouTube series media and the private notes.
+3. **Clone my repos:** `mac-repos --clone`. Employer repos are never cloned; use `sit-clone`.
 4. **Obsidian vault:** clone it, then run `git-crypt unlock`.
 
 If an item says *blocked*, run `./restore` again after the one it needs. The checklist ends with the manual steps: permissions, logins, and the App Store apps.
@@ -29,6 +29,10 @@ If an item says *blocked*, run `./restore` again after the one it needs. The che
 `./restore` is a terminal checklist (stdlib Python only). Tick what you want, and it installs one item at a time with a live log. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Atuin history is local only and comes back empty.
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
+
+## Scripts
+
+Run `bins` to list every script in `bin/` with one line each (`bins vault`, `bins mac` for one group). Names start with their area: `vault-*` second brain, `mac-*` this Mac (status, backup, secrets, repos, power), `sit-*` employer repos, `grok-*`/`agent-*` AI agents. Helpers that keybindings call live in `bin/_internal/`.
 
 ## Claude Code
 
@@ -38,8 +42,8 @@ Settings, skills, and agents live in `claude/` and load in every directory. `./r
 
 [Lockshelf](https://github.com/yogeshvar/lockshelf) is the one place for secrets. It keeps them encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.
 
-- **What counts as a secret:** `secrets-icloud paths`. That's the ITEMS list in `bin/secrets-icloud`, plus every `.env` under ~/Work and each Claude memory folder.
-- **First machine:** `sec init`, then `secrets-icloud store`, which also saves the OpenRouter key from Keychain. Keep the recovery passphrase in a password manager.
+- **What counts as a secret:** `mac-secrets paths`. That's the ITEMS list in `bin/mac-secrets`, plus every `.env` under ~/Work and each Claude memory folder.
+- **First machine:** `sec init`, then `mac-secrets store`, which also saves the OpenRouter key from Keychain. Keep the recovery passphrase in a password manager.
 - **Day to day:** the widget's Secrets section shows anything not saved or changed since it was saved. **Save** stores it, with no Touch ID needed.
 - **After a reset:** the *Secrets from Lockshelf* restore item.
 
@@ -106,7 +110,7 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 
 - **Top bar** (sketchybar): transparent "floating islands" — Apple menu, workspaces (kanji 一 … 九, focused one in purple), current app, and one pill per widget. Right side is kept minimal (AdGuard, Wi-Fi icon, volume, battery, clock; no CPU or network speed). Labels and the date are in English.
 - **Mode pill**: a pink `RESIZE` (or purple `SERVICE`) pill appears next to the app name while AeroSpace is in that mode, with the keys to use.
-- **Now playing**: a pill with artist · title while Apple Music is playing (`bin/now-playing`); click for ⏮ ⏯ ⏭. The first time, macOS asks to let sketchybar control Music — click OK.
+- **Now playing**: a pill with artist · title while Apple Music is playing (`bin/_internal/now-playing`); click for ⏮ ⏯ ⏭. The first time, macOS asks to let sketchybar control Music — click OK.
 - **AdGuard**: AdGuard's icon with a dot — green when blocking, red when paused, grey when AdGuard is closed. Checked every 10s (60s on battery) with a live DNS lookup of an ad domain (the real effect, not just the app's switch); click opens AdGuard.
 - **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
 - **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
@@ -119,13 +123,13 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 
 ## Battery
 
-`power` wraps macOS's own `pmset`:
+`mac-power` wraps macOS's own `pmset`:
 
-- `power` — charge, health (max capacity · cycles), low power mode, the sleep settings, and anything keeping the Mac awake
-- `power hogs` — top 10 apps by energy impact right now
-- `power drain` — battery lost during each recent sleep (under 1%/hour is normal)
-- `sudo power apply` — battery-life profile: low power mode and no Power Nap on battery, sleep after 5 min idle; on the charger everything stays normal. TCP keep-alive stays on so Find My works.
-- `sudo power low on|off` · `power awake 90` (stay awake 90 min)
+- `mac-power` — charge, health (max capacity · cycles), low power mode, the sleep settings, and anything keeping the Mac awake
+- `mac-power hogs` — top 10 apps by energy impact right now
+- `mac-power drain` — battery lost during each recent sleep (under 1%/hour is normal)
+- `sudo mac-power apply` — battery-life profile: low power mode and no Power Nap on battery, sleep after 5 min idle; on the charger everything stays normal. TCP keep-alive stays on so Find My works.
+- `sudo mac-power low on|off` · `mac-power awake 90` (stay awake 90 min)
 
 The battery pill turns yellow while low power mode is on; click it for time left, health and the top energy app.
 
@@ -140,14 +144,14 @@ Automatic, on battery (`hammerspoon/.hammerspoon/power.lua`, `sketchybar/.../hel
 
 The vault (`~/Documents/Obsidian Vault`, kept in a private GitHub repo) fills itself. Start at `Home.md`.
 
-- **Daily run** (`bin/brain-daily`, 21:00): chats, then money, then git. If the Mac was asleep or off at 21:00, it runs at wake or login and catches up on everything since the last successful run; each step keeps its own stamp, so a failed step is retried on the next hourly check. You get one notification with the result. `brain-daily --status` shows the last runs.
-- **Chats** (`bin/chat-notes`): Claude Code and Grok chats become notes in `Chats/YYYY/MM/` (chats still active within the last hour wait for the next day), with a summary, what got done, decisions and open threads. Each day's daily note (`Daily/`) lists that day's chats; each project gets a note in `Projects/` with a table of its chats. Scripted `claude -p` runs, scheduled tasks and Grok's research sub-agents are skipped. Secrets, emails and phone numbers are masked before anything is sent to the summarizer (Claude Haiku via `claude -p`: no tools, no MCP, no saved session). Chats in client folders get a high-level, client-safe summary. `chat-notes --dry-run` shows what's next.
-- **Money** (`bin/finance-notes`): reads your finance repo's data (built from bank statements by its `tools/build.sh`) and writes `Finance/`: Dashboard, Budget, a note per month, Net worth with history, and Subscriptions with the next expected charge. You get a notification 3 days before a renewal, and for any renewal that happened while the Mac was off. Add cash with `spend 12.50 food lunch`; it goes to `Finance/Ledger.md`.
+- **Daily run** (`bin/vault-daily`, 21:00): chats, then money, then git. If the Mac was asleep or off at 21:00, it runs at wake or login and catches up on everything since the last successful run; each step keeps its own stamp, so a failed step is retried on the next hourly check. You get one notification with the result. `vault-daily --status` shows the last runs.
+- **Chats** (`bin/vault-chats`): Claude Code and Grok chats become notes in `Chats/YYYY/MM/` (chats still active within the last hour wait for the next day), with a summary, what got done, decisions and open threads. Each day's daily note (`Daily/`) lists that day's chats; each project gets a note in `Projects/` with a table of its chats. Scripted `claude -p` runs, scheduled tasks and Grok's research sub-agents are skipped. Secrets, emails and phone numbers are masked before anything is sent to the summarizer (Claude Haiku via `claude -p`: no tools, no MCP, no saved session). Chats in client folders get a high-level, client-safe summary. `vault-chats --dry-run` shows what's next.
+- **Money** (`bin/vault-money`): reads your finance repo's data (built from bank statements by its `tools/build.sh`) and writes `Finance/`: Dashboard, Budget, a note per month, Net worth with history, and Subscriptions with the next expected charge. You get a notification 3 days before a renewal, and for any renewal that happened while the Mac was off. Add cash with `spend 12.50 food lunch`; it goes to `Finance/Ledger.md`.
 - **Git** (`bin/vault-sync`, after the daily run and every hour): commit, pull --rebase, push. `Finance/` is encrypted with git-crypt, so GitHub only holds encrypted bytes. It refuses to sync if git-crypt isn't set up, and on a conflict it notifies you instead of forcing. Key: `~/.config/vault/git-crypt.key`; keep a copy in your password manager. On a new Mac: clone, then `git-crypt unlock <key>`.
 - **`vault`**: the status at a glance: next run, last push, anything unpushed, and a timeline of daily runs (●), pushed commits (↑) and local-only commits (○), with which folders changed. `vault log 14`, `vault run` (daily run now), `vault sync`, `vault open`.
-- **Daily comic** (`bin/life-comic`): every evening after the 21:00 chats step, Claude writes a 3-panel strip for my GitHub profile about that day, from my AI-tool usage (Claude Code sessions, prompts, tokens, late nights, % of the weekly limit; Grok; opencode) and a few vague themes from the day's non-client chat notes, and Gemini draws it through OpenRouter. A privacy gate keeps secrets, client names, money, personal topics and `BLOCK_WORDS` out; only the strip and a usage line are pushed to the profile repo (`PROFILE_REPO`). Quiet days get no strip; after days off only the latest day is drawn. `life-comic facts [day]` shows what it's allowed to know, `preview` / `redo` / `revert` for a bad day. The OpenRouter key lives in the Keychain (service `openrouter-api-key`) or `$OPENROUTER_API_KEY`.
-- **Private settings**: client folders (`CLIENT_DIRS`, `CLIENT_LABEL`) the finance repo (`FINANCE_DIR`) and the profile repo clone (`PROFILE_REPO`, plus optional `BLOCK_WORDS`) live in `~/.config/second-brain/config`, which is not in this repo. Work-repo shortcuts (`WORK_DIR`, per-repo aliases for `work-dev`) go in `~/.zshrc.local`.
-- **Jobs**: `launchd/install.sh` (re)installs `com.user.brain-daily` and `com.user.vault-sync` (`launchd/install.sh remove` to stop). Both start through Homebrew's Python, because macOS blocks bash and git from reading `~/Documents` in the background. Logs are in `~/.cache/<job>/log`.
+- **Daily comic** (`bin/vault-comic`): every evening after the 21:00 chats step, Claude writes a 3-panel strip for my GitHub profile about that day, from my AI-tool usage (Claude Code sessions, prompts, tokens, late nights, % of the weekly limit; Grok; opencode) and a few vague themes from the day's non-client chat notes, and Gemini draws it through OpenRouter. A privacy gate keeps secrets, client names, money, personal topics and `BLOCK_WORDS` out; only the strip and a usage line are pushed to the profile repo (`PROFILE_REPO`). Quiet days get no strip; after days off only the latest day is drawn. `vault-comic facts [day]` shows what it's allowed to know, `preview` / `redo` / `revert` for a bad day. The OpenRouter key lives in the Keychain (service `openrouter-api-key`) or `$OPENROUTER_API_KEY`.
+- **Private settings**: client folders (`CLIENT_DIRS`, `CLIENT_LABEL`) the finance repo (`FINANCE_DIR`) and the profile repo clone (`PROFILE_REPO`, plus optional `BLOCK_WORDS`) live in `~/.config/second-brain/config`, which is not in this repo. Work-repo shortcuts (`WORK_DIR`, per-repo aliases for `sit-dev`) go in `~/.zshrc.local`.
+- **Jobs**: `launchd/install.sh` (re)installs `com.user.vault-daily` and `com.user.vault-sync` (`launchd/install.sh remove` to stop). Both start through Homebrew's Python, because macOS blocks bash and git from reading `~/Documents` in the background. Logs are in `~/.cache/<job>/log`.
 
 ## Why AeroSpace, not yabai
 

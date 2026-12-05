@@ -738,7 +738,7 @@
    "label": "ubersicht",
    "kind": "cask",
    "name": "ubersicht",
-   "desc": "Desktop widgets (rice-status island)",
+   "desc": "Desktop widgets (mac-status island)",
    "requires": [
     "homebrew"
    ],
@@ -1284,7 +1284,7 @@
    "label": "ubersicht widgets",
    "kind": "stow",
    "name": "ubersicht",
-   "desc": "rice-status desktop widget: vault sync graph, secrets, restore, safe to reset.",
+   "desc": "mac-status desktop widget: vault sync graph, secrets, restore, safe to reset.",
    "requires": [
     "cask:ubersicht"
    ],
@@ -1556,7 +1556,7 @@
    "label": "Battery-life power profile",
    "kind": "shell",
    "desc": "pmset: low power mode + no Power Nap on battery, sleep after 5 min idle (asks for your password)",
-   "cmd": "sudo ~/dotfiles/bin/power apply",
+   "cmd": "sudo ~/dotfiles/bin/mac-power apply",
    "check": "pmset -g custom | awk '/^Battery Power/{s=1} /^AC Power/{s=0} s && $1==\"powernap\" {print $2}' | grep -qx 0",
    "requires": [],
    "interactive": true,
@@ -1567,9 +1567,9 @@
    "group": "macOS",
    "label": "Second-brain background jobs",
    "kind": "shell",
-   "desc": "brain-daily (chats + money + sync at 21:00, catches up after sleep/shutdown) and hourly vault-sync",
+   "desc": "vault-daily (chats + money + sync at 21:00, catches up after sleep/shutdown) and hourly vault-sync",
    "cmd": "~/dotfiles/launchd/install.sh",
-   "check": "launchctl list | grep -q com.user.brain-daily",
+   "check": "launchctl list | grep -q com.user.vault-daily",
    "requires": [
     "brew:git-crypt",
     "vault"
@@ -1622,7 +1622,7 @@
    "group": "macOS",
    "label": "Übersicht at login",
    "kind": "shell",
-   "desc": "Start Übersicht (rice-status widget) at login",
+   "desc": "Start Übersicht (mac-status widget) at login",
    "cmd": "osascript -e 'tell application \"System Events\" to make login item at end with properties {path:\"/Applications/Übersicht.app\", hidden:true}'",
    "check": "osascript -e 'tell application \"System Events\" to exists login item \"Übersicht\"' | grep -q true",
    "requires": [
@@ -1651,8 +1651,8 @@
    "group": "Restore my stuff",
    "label": "~/Work files from iCloud",
    "kind": "shell",
-   "desc": "repos.yaml, Archive, YouTube series media and other loose ~/Work files (work-backup pull)",
-   "cmd": "~/dotfiles/bin/work-backup pull",
+   "desc": "repos.yaml, Archive, YouTube series media and other loose ~/Work files (mac-backup pull)",
+   "cmd": "~/dotfiles/bin/mac-backup pull",
    "check": "test -f ~/Work/repos.yaml",
    "requires": [],
    "interactive": false,
@@ -1663,9 +1663,9 @@
    "group": "Restore my stuff",
    "label": "Clone my repos",
    "kind": "shell",
-   "desc": "Clone every clone: true repo in ~/Work/repos.yaml (sync-repos --clone). Employer repos are never cloned.",
-   "cmd": "~/dotfiles/bin/sync-repos --clone && ~/dotfiles/bin/work-backup pull",
-   "check": "~/dotfiles/bin/sync-repos 2>/dev/null | grep -q 'missing_cloneable_or_unseen=0'",
+   "desc": "Clone every clone: true repo in ~/Work/repos.yaml (mac-repos --clone). Employer repos are never cloned.",
+   "cmd": "~/dotfiles/bin/mac-repos --clone && ~/dotfiles/bin/mac-backup pull",
+   "check": "~/dotfiles/bin/mac-repos 2>/dev/null | grep -q 'missing_cloneable_or_unseen=0'",
    "requires": [
     "work-files",
     "secrets"
@@ -1691,7 +1691,7 @@
  ],
  "manual": [
   "Order on a fresh Mac: xcode-select --install; git clone https://github.com/yogeshvar/dotfiles ~/dotfiles; cd ~/dotfiles && ./restore. Items under 'Restore my stuff' need the Lockshelf recovery passphrase (keep it in your password manager); if one is blocked, run ./restore again after it.",
-  "Before a reset, on the old Mac: the widget must say Safe to reset (or run rice-status --text). That means dotfiles and every personal repo pushed, secrets saved in Lockshelf (secrets-icloud store), the vault synced, and work-backup push done and uploaded to iCloud.",
+  "Before a reset, on the old Mac: the widget must say Safe to reset (or run mac-status --text). That means dotfiles and every personal repo pushed, secrets saved in Lockshelf (mac-secrets store), the vault synced, and mac-backup push done and uploaded to iCloud.",
   "Open Übersicht once: click Open (Gatekeeper), then Allow Documents access so the widget can read the vault",
   "Atuin history is local only (auto_sync is off) and comes back empty. Shell history in ~/.zsh_history is not backed up",
   "These apps are on this Mac and are not installed by ./restore: Google Chrome, Grok Bot, Hermes.app, DeepSeek Harness, Aseprite, IT THINKS!",
@@ -1703,7 +1703,7 @@
   "Install App Store / manual apps: Xcode, Amphetamine, WhatsApp, Steam, UTM, DBeaver, Firefox",
   "Sign in to Spotify / Discord / Telegram / Teams",
   "System Settings: grant Accessibility to kitty and Raycast; turn on Reduce Motion (Accessibility -> Display)",
-  "Employer repos (SIT): work-clone, after setting WORK_DIR in ~/.zshrc.local. Their .env files come back from Lockshelf",
+  "Employer repos (SIT): sit-clone, after setting WORK_DIR in ~/.zshrc.local. Their .env files come back from Lockshelf",
   "These Homebrew packages are installed here and are not in the Brewfile: cloudflared, git-filter-repo, cmake, ninja, ccache, dfu-util, and Homebrew node (nvm is the Node you want)",
   "Rotate secrets that lived in ~/.zshrc.local (prod DB URL, Bitbucket token)"
  ]

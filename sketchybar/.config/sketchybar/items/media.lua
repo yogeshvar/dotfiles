@@ -4,10 +4,10 @@ local settings = require("settings")
 local anim = require("helpers.anim")
 
 -- "Now playing" island for Apple Music.
--- Polls ~/dotfiles/bin/now-playing (sketchybar's media_change event depends on a
+-- Polls ~/dotfiles/bin/_internal/now-playing (sketchybar's media_change event depends on a
 -- private macOS API that recent versions block). Shown only while music plays;
 -- click for ⏮ ⏯ ⏭.
-local NOW = os.getenv("HOME") .. "/dotfiles/bin/now-playing"
+local NOW = os.getenv("HOME") .. "/dotfiles/bin/_internal/now-playing"
 local NOTE = "􀑪"   -- SF Symbol music.note
 local APP_COLOR = { Music = colors.pink }
 

@@ -7,7 +7,7 @@
 #                     └──────────────┴─────────┘
 #   window 2 "git":   lazygit
 #
-# Same idea as work-dev (which keeps its own web/api layout), for any folder.
+# Same idea as sit-dev (which keeps its own web/api layout), for any folder.
 # dev --detach [dir]  only builds the session and prints its name (used by `p --kitty`).
 
 set -euo pipefail

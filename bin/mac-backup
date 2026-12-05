@@ -1,13 +1,13 @@
 #!/bin/bash
-# work-backup: copy the loose ~/Work files (the ones not in any GitHub repo) to iCloud Drive and back.
+# mac-backup: copy the loose ~/Work files (the ones not in any GitHub repo) to iCloud Drive and back.
 #
-#   work-backup push      copy ~/Work -> iCloud Drive/Mac Backup/Work   (before a reset; safe any time)
-#   work-backup pull      copy iCloud Drive -> ~/Work                   (after a reset; ./restore runs it)
-#   work-backup status    "ok", or how many local files changed since the last push (rice-status uses it)
-#   work-backup list      the paths that are copied
+#   mac-backup push      copy ~/Work -> iCloud Drive/Mac Backup/Work   (before a reset; safe any time)
+#   mac-backup pull      copy iCloud Drive -> ~/Work                   (after a reset; ./restore runs it)
+#   mac-backup status    "ok", or how many local files changed since the last push (mac-status uses it)
+#   mac-backup list      the paths that are copied
 #
-# Repos come back from GitHub (sync-repos --clone). Secrets and Personal/finance come back from
-# Lockshelf (secrets-icloud store / lockshelf restore). Nothing here is encrypted, so keep
+# Repos come back from GitHub (mac-repos --clone). Secrets and Personal/finance come back from
+# Lockshelf (mac-secrets store / lockshelf restore). Nothing here is encrypted, so keep
 # private money data out of PATHS.
 set -euo pipefail
 
@@ -23,7 +23,7 @@ PATHS=(
 )
 EXCLUDES=(--exclude node_modules --exclude .DS_Store --exclude '.venv*' --exclude __pycache__)
 
-die() { echo "work-backup: $*" >&2; exit 1; }
+die() { echo "mac-backup: $*" >&2; exit 1; }
 
 present() { cd "$WORK"; for p in "${PATHS[@]}"; do if [ -e "$p" ]; then echo "$p"; fi; done; }
 
