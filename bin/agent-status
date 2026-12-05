@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""agent-status — AI agents at a glance: plan usage and agent-hub jobs, as JSON for the desktop widget.
+
+    agent-status            JSON: {at, usage, hub: {agents, jobs}}
+    agent-status --fresh    skip the 5 minute usage cache (agent-usage calls Anthropic and Grok)
+    agent-status --text     the same, readable in a terminal
+
+usage = `agent-usage --json` without e-mail addresses (the desktop is on screen).
+hub   = hubstat.py from the mod-claude hub-jobs plugin: last jobs with a real verdict
+        (committed / uncommitted / no changes / blocked / failed), plus each worker's slots.
+"""
+import glob, json, os, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+BIN = os.path.dirname(os.path.realpath(__file__))
+CACHE = os.path.join(HOME, ".cache", "agent-status")
+USAGE_TTL = 300
+JOBS_SHOWN = 6
+ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/bin:/bin:" + os.environ.get("PATH", ""))
+
+
+def run_json(cmd, timeout=30):
+    try:
+        r = subprocess.run(cmd, env=ENV, capture_output=True, text=True, timeout=timeout)
+        return json.loads(r.stdout) if r.stdout.strip() else None
+    except Exception:
+        return None
+
+
+def usage(fresh=False):
+    os.makedirs(CACHE, exist_ok=True)
+    cache = os.path.join(CACHE, "usage.json")
+    if not fresh and os.path.exists(cache) and time.time() - os.path.getmtime(cache) < USAGE_TTL:
+        try:
+            return json.load(open(cache))
+        except ValueError:
+            pass
+    cmd = os.environ.get("AGENT_STATUS_USAGE_CMD", os.path.join(BIN, "agent-usage"))
+    data = run_json([cmd, "--json"]) or {}
+    for acct in data.values():
+        if isinstance(acct, dict):
+            acct.pop("email", None)
+    if data:
+        json.dump(data, open(cache, "w"))
+    return data
+
+
+def hubstat_path():
+    override = os.environ.get("AGENT_STATUS_HUBSTAT")
+    if override:
+        return override
+    found = sorted(glob.glob(os.path.join(HOME, ".claude/plugins/cache/mod-claude/hub-jobs/*/hooks/hubstat.py")))
+    if found:
+        return found[-1]
+    repo = os.path.join(HOME, "Work/Projects/mod-claude/plugins/hub-jobs/hooks/hubstat.py")
+    return repo if os.path.exists(repo) else None
+
+
+def hub():
+    path = hubstat_path()
+    data = (run_json([sys.executable, path, "40"]) if path else None) or {"jobs": [], "agents": []}
+    jobs = data.get("jobs") or []
+    day_ago = time.time() - 86400
+    agents = []
+    for a in data.get("agents") or []:
+        mine = [j for j in jobs if j.get("agent") == a["name"]]
+        agents.append({
+            "name": a["name"], "slots": a.get("maxParallel", 1),
+            "running": sum(1 for j in mine if j.get("state") == "running"),
+            "queued": sum(1 for j in mine if j.get("state") == "queued"),
+            "today": sum(1 for j in mine if (j.get("started") or 0) > day_ago),
+        })
+    keep = ("id", "agent", "state", "verdict", "task", "repo", "branch", "started", "finished", "last", "blocked")
+    return {"agents": agents, "jobs": [{k: j.get(k) for k in keep} for j in jobs[:JOBS_SHOWN]], "found": bool(path)}
+
+
+def text(snap):
+    for name, u in snap["usage"].items():
+        if u.get("status") != "ok":
+            print("%-8s %s" % (name, u.get("detail") or u.get("status"))); continue
+        print("%-8s %s" % (name, "  ".join("%s %d%%" % (p["label"], p["percent"]) for p in u.get("products") or [])
+                                 or "%d%%" % u.get("percent", 0)))
+    print("hub      " + "  ".join("%s %d/%d" % (a["name"], a["running"], a["slots"]) for a in snap["hub"]["agents"]))
+    for j in snap["hub"]["jobs"]:
+        print("  %-12s %-8s %-12s %s" % (j["verdict"] or j["state"], j["agent"], j.get("repo") or "", (j.get("task") or "")[:50]))
+
+
+def main():
+    snap = {"at": int(time.time()), "usage": usage(fresh="--fresh" in sys.argv), "hub": hub()}
+    text(snap) if "--text" in sys.argv else print(json.dumps(snap))
+
+
+if __name__ == "__main__":
+    main()

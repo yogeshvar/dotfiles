@@ -1284,7 +1284,7 @@
    "label": "ubersicht widgets",
    "kind": "stow",
    "name": "ubersicht",
-   "desc": "mac-status desktop widget: vault sync graph, secrets, restore, safe to reset.",
+   "desc": "Desktop widgets: mac-status (vault graph, secrets, restore, safe to reset) and agent-status (plan usage, hub jobs).",
    "requires": [
     "cask:ubersicht"
    ],

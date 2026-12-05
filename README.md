@@ -121,6 +121,8 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - **fastfetch**: Dracula system card with a Fuji logo cropped from the wallpaper.
 - **Animations**: the workspace highlight eases between kanji; the mode and now-playing pills slide in and out.
 
+**Desktop widgets** (Übersicht, `ubersicht/` stow package): bottom-left `mac-status` (safe to reset, vault sync graph, secrets, restore), bottom-right `agent-status` (Claude and Grok plan usage with reset times, agent-hub workers and their last jobs; click a job for `hub result`).
+
 ## Battery
 
 `mac-power` wraps macOS's own `pmset`:
