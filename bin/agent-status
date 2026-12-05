@@ -30,7 +30,10 @@ def run_json(cmd, timeout=30):
 def usage(fresh=False):
     os.makedirs(CACHE, exist_ok=True)
     cache = os.path.join(CACHE, "usage.json")
-    if not fresh and os.path.exists(cache) and time.time() - os.path.getmtime(cache) < USAGE_TTL:
+    # a Grok login renewed (grok-a/grok-b ran, or Sign in/Wake was clicked) -> fetch again now
+    auth_files = glob.glob(os.path.join(HOME, ".grok", "auth*.json"))
+    renewed = os.path.exists(cache) and any(os.path.getmtime(f) > os.path.getmtime(cache) for f in auth_files)
+    if not fresh and not renewed and os.path.exists(cache) and time.time() - os.path.getmtime(cache) < USAGE_TTL:
         try:
             return json.load(open(cache))
         except ValueError:

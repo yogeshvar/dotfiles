@@ -145,7 +145,8 @@ def pick_grok_login(doc, now: datetime):
     fresh_ones = [item for item in candidates if fresh(item)]
     _entry_id, value = (fresh_ones or candidates)[0]
     email = value.get("email") if isinstance(value.get("email"), str) else None
-    return {"key": value["key"].strip(), "email": email, "expired": not fresh_ones}
+    return {"key": value["key"].strip(), "email": email, "expired": not fresh_ones,
+            "renewable": bool(value.get("refresh_token"))}
 
 
 def parse_grok_billing(body):
@@ -341,6 +342,12 @@ def load_grok(name: str, now: datetime) -> dict:
     except (OSError, json.JSONDecodeError):
         return {"status": "error", "detail": "unreadable auth file"}
     login = pick_grok_login(document, now)
+    if login and login["expired"] and login.get("renewable"):
+        # access tokens last ~11 h and grok renews them on its next run; this is idle, not signed out
+        out = {"status": "expired", "detail": f"idle - renews on next {name} run"}
+        if login.get("email"):
+            out["email"] = login["email"]
+        return out
     if login is None or login["expired"]:
         if login and login.get("email"):
             signed_out["email"] = login["email"]

@@ -94,6 +94,15 @@ const Account = ({ name, u }) => {
       </div>
     );
   }
+  if (u.status === "expired") {
+    return (
+      <div className={row} title={u.detail || ""}>
+        <span>{name}</span>
+        <span><span style={{ color: C.yellow, marginRight: 6 }}>idle</span>
+          <button className={btn(C.yellow)} onClick={() => inKitty(name)}>Wake</button></span>
+      </div>
+    );
+  }
   if (u.status !== "ok") {
     return <div className={row}><span>{name}</span><span className={dim} title={u.detail || ""}>{(u.detail || u.status || "").slice(0, 28)}</span></div>;
   }
