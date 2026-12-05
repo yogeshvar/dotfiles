@@ -1,5 +1,5 @@
 // rice-status: desktop island for Übersicht. Data comes from ~/dotfiles/bin/rice-status (local only).
-// Repos with uncommitted/unpushed work, Obsidian vault daily sync graph (+ Sync now), restore done or not,
+// Obsidian vault daily sync graph (+ Sync now), restore done or not,
 // and secrets in Lockshelf (+ Save / Restore). Buttons call `rice-status <action>`, which refreshes this widget.
 import { css, run } from "uebersicht";
 
@@ -16,16 +16,24 @@ const C = {
 const GREENS = ["#2f5f3f", "#3a8a52", "#45b865", "#50fa7b"]; // 1, 2-3, 4-6, 7+ commits
 
 // ---------------------------------------------------------------- state
-export const initialState = { output: "", error: null, busy: null };
+export const initialState = { output: "", error: null, busy: null, msg: null };
 export const updateState = (event, prev) => {
-  if (event.type === "UB/COMMAND_RAN") return { ...prev, output: event.output, error: event.error, busy: null };
-  if (event.type === "BUSY") return { ...prev, busy: event.what };
+  if (event.type === "UB/COMMAND_RAN") return { ...prev, output: event.output, error: event.error };
+  if (event.type === "BUSY") return { ...prev, busy: event.what, msg: null };
+  if (event.type === "DONE") return { ...prev, busy: null, msg: event.msg };
   return prev;
 };
+// Runs a rice-status action; the button shows "…ing" until it ends, then its last output line.
+// rice-status also asks Übersicht to refresh this widget when the action ends.
 const act = (dispatch, what, cmd) => {
   dispatch({ type: "BUSY", what });
-  run(cmd).catch(() => {}); // rice-status refreshes the widget itself when the action ends
+  run(cmd)
+    .then((out) => dispatch({ type: "DONE", msg: { what, ok: true, text: (out || "").trim().split("\n").pop() } }))
+    .catch((err) => dispatch({ type: "DONE", msg: { what, ok: false, text: String(err).trim().split("\n").pop() } }));
 };
+const Msg = ({ msg, what }) => msg && msg.what === what
+  ? <div style={{ color: msg.ok ? C.green : C.red, whiteSpace: "normal", marginTop: 3 }}>{msg.text}</div>
+  : null;
 const inKitty = (dir, cmd) =>
   run(`open -na kitty --args -d "${dir}" /bin/zsh -lc '${cmd}; echo; echo "[done - press enter]"; read'`);
 
@@ -74,32 +82,6 @@ const ymd = (d) =>
 const Dot = ({ color }) => <span style={{ color, marginRight: 6 }}>●</span>;
 
 // ---------------------------------------------------------------- sections
-const Repos = ({ repos }) => {
-  const dirty = repos.filter((r) => r.error || r.modified || r.untracked || r.ahead);
-  return (
-    <div>
-      <div className={h}>
-        <span>repos</span>
-        <span className={dim}>{repos.length - dirty.length}/{repos.length} clean</span>
-      </div>
-      {dirty.length === 0 && <div style={{ color: C.green }}>all committed and pushed</div>}
-      {dirty.map((r) => (
-        <div className={row} key={r.path} style={{ cursor: "pointer" }}
-             onClick={() => inKitty(r.path.replace("~", "$HOME"), "git status -sb")}>
-          <span><Dot color={r.error ? C.red : r.ahead ? C.orange : C.yellow} />{r.name}</span>
-          <span className={dim}>
-            {r.error ? "git error" : [
-              r.modified ? `${r.modified}M` : null,
-              r.untracked ? `${r.untracked}?` : null,
-              r.ahead ? <span key="a" style={{ color: C.orange }}>↑{r.ahead}</span> : null,
-            ].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-};
-
 const WEEKS = 26;
 const Graph = ({ days }) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -122,7 +104,7 @@ const Graph = ({ days }) => {
   return <div style={{ display: "flex", gap: 2 }}>{cols}</div>;
 };
 
-const Vault = ({ v = {}, busy, dispatch }) => {
+const Vault = ({ v = {}, busy, msg, dispatch }) => {
   if (!v.present || !v.days) return <div><div className={h}><span>obsidian vault</span></div><span style={{ color: C.red }}>vault not found</span></div>;
   const needs = !v.syncedToday || v.dirty > 0 || v.ahead > 0;
   const synced = Object.keys(v.days).length;
@@ -137,12 +119,13 @@ const Vault = ({ v = {}, busy, dispatch }) => {
       </div>
       <Graph days={v.days} />
       <div className={row} style={{ marginTop: 5 }}>
-        <span className={dim}>{synced} days synced · last {ago(v.lastCommit)}</span>
+        <span className={dim}>{synced} days synced · last {ago(Math.max(v.lastCommit || 0, v.lastSync || 0))}</span>
         <span style={{ color: v.dirty || v.ahead ? C.orange : C.dim }}>
           {v.dirty ? `${v.dirty} unsaved ` : ""}{v.ahead ? `↑${v.ahead}` : ""}
           {!v.jobLoaded && <span style={{ color: C.red }}> job off</span>}
         </span>
       </div>
+      <Msg msg={msg} what="vault" />
     </div>
   );
 };
@@ -161,7 +144,7 @@ const Restore = ({ r = {} }) => {
   );
 };
 
-const Secrets = ({ s = {}, busy, dispatch }) => {
+const Secrets = ({ s = {}, busy, msg, dispatch }) => {
   if (!s.store) {
     return (
       <div>
@@ -201,12 +184,13 @@ const Secrets = ({ s = {}, busy, dispatch }) => {
         </div>
       )}
       {!s.machine && <div style={{ color: C.red }}>this Mac can't unlock: run lockshelf join</div>}
+      <Msg msg={msg} what="secrets" />
     </div>
   );
 };
 
 // ---------------------------------------------------------------- render
-export const render = ({ output, error, busy }, dispatch) => {
+export const render = ({ output, error, busy, msg }, dispatch) => {
   let d;
   try { d = JSON.parse(output); } catch (e) { d = null; }
   if (error || !d) {
@@ -222,9 +206,8 @@ export const render = ({ output, error, busy }, dispatch) => {
           {t}
         </span>
       </div>
-      <Repos repos={d.repos} />
-      <Vault v={d.vault} busy={busy === "vault"} dispatch={dispatch} />
-      <Secrets s={d.secrets} busy={busy === "secrets"} dispatch={dispatch} />
+      <Vault v={d.vault} busy={busy === "vault"} msg={msg} dispatch={dispatch} />
+      <Secrets s={d.secrets} busy={busy === "secrets"} msg={msg} dispatch={dispatch} />
       <Restore r={d.restore} />
     </div>
   );

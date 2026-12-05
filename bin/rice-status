@@ -84,14 +84,25 @@ def vault():
     v = {"present": os.path.isdir(os.path.join(VAULT, ".git"))}
     if not v["present"]:
         return v
+    # A synced day = a vault commit that day, or a vault-sync run that pulled/pushed cleanly.
     _, out = run(["git", "log", "--since=27.weeks", "--format=%cd", "--date=short"], cwd=VAULT)
     days = {}
     for d in out.split():
         days[d] = days.get(d, 0) + 1
+    last_ok = 0
+    ok_file = os.path.join(HOME, ".cache", "vault-sync", "ok")
+    try:
+        for line in open(ok_file):
+            d = line[:10]
+            days.setdefault(d, 0)
+            days[d] += 0 if days[d] else 1     # a clean sync with no commit still marks the day
+        last_ok = int(os.path.getmtime(ok_file))
+    except OSError:
+        pass
     _, ts = run(["git", "log", "-1", "--format=%ct"], cwd=VAULT)
     st = repo_state("vault", VAULT)
     code, _ = run(["launchctl", "list", "com.user.vault-sync"])
-    v.update(days=days, lastCommit=int(ts.strip() or 0),
+    v.update(days=days, lastCommit=int(ts.strip() or 0), lastSync=last_ok,
              syncedToday=datetime.date.today().isoformat() in days,
              dirty=st.get("modified", 0) + st.get("untracked", 0), ahead=st.get("ahead", 0),
              jobLoaded=code == 0)
@@ -281,8 +292,13 @@ def text(snap):
 def main():
     args = sys.argv[1:]
     if args[:1] == ["sync-vault"]:
-        code, out = run([os.path.join(DOTFILES, "bin", "vault-sync")], timeout=300)
-        print(out.strip()); refresh_widget(); sys.exit(code)
+        try:
+            r = subprocess.run([os.path.join(DOTFILES, "bin", "vault-sync")], env=ENV, capture_output=True, text=True, timeout=300)
+            code, msg = r.returncode, (r.stdout + r.stderr).strip().splitlines()
+        except Exception as e:
+            code, msg = 1, [str(e)]
+        print(msg[-1] if msg else ("vault synced" if code == 0 else "vault-sync failed"))
+        refresh_widget(); sys.exit(code)
     if args[:1] == ["save-secrets"]:
         save_secrets(); refresh_widget(); return
     snap = {"at": int(time.time()), "repos": [repo_state(n, p) for n, p in repo_paths()],

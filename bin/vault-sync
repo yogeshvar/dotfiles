@@ -57,5 +57,8 @@ fi
 
 # 3. push if we're ahead
 if [[ -n "$(git rev-list '@{u}..HEAD' 2>/dev/null)" ]]; then
-  if git push -q 2>/tmp/vault-sync.err; then log "pushed"; else log "push failed: $(head -1 /tmp/vault-sync.err)"; fi
+  if git push -q 2>/tmp/vault-sync.err; then log "pushed"; else log "push failed: $(head -1 /tmp/vault-sync.err)"; exit 1; fi
 fi
+
+# 4. record a good sync (even with nothing to commit) for the rice-status widget's daily graph
+mkdir -p "$HOME/.cache/vault-sync" && date '+%Y-%m-%d %H:%M:%S' >> "$HOME/.cache/vault-sync/ok"
