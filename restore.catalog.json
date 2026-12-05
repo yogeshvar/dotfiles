@@ -813,6 +813,19 @@
    "default": true
   },
   {
+   "id": "cask:ubersicht",
+   "group": "Apps",
+   "label": "ubersicht",
+   "kind": "cask",
+   "name": "ubersicht",
+   "desc": "Desktop widgets (rice-status island)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "cask:cursor",
    "group": "Apps",
    "label": "cursor",
@@ -1370,6 +1383,19 @@
    "requires": [],
    "interactive": false,
    "default": false
+  },
+  {
+   "id": "stow:ubersicht",
+   "group": "Dotfiles",
+   "label": "ubersicht widgets",
+   "kind": "stow",
+   "name": "ubersicht",
+   "desc": "rice-status desktop widget: repos, mod-claude, vault, restore.",
+   "requires": [
+    "cask:ubersicht"
+   ],
+   "interactive": false,
+   "default": true
   },
   {
    "id": "stow:aerospace",

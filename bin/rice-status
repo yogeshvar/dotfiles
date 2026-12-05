@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""rice-status: one JSON snapshot of the Mac's health, for the Übersicht widget.
+
+  rice-status          JSON (what the widget reads)
+  rice-status --text   the same, readable in a terminal
+
+Sections:
+  repos    every git repo in ~/Work/repos.yaml (+ ~/Work, dotfiles, vault): dirty files, unpushed commits
+  mods     the 7 mod-claude plugins: installed or missing
+  vault    Obsidian vault: last commit, dirty files, vault-sync job loaded, last sync log write
+  restore  ./restore --list items not installed (cached 30 min; brew list is slow)
+  hub      agent-hub jobs running now
+
+Local only: no git fetch, no network.
+"""
+import json, os, re, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+WORK = os.path.join(HOME, "Work")
+DOTFILES = os.path.join(HOME, "dotfiles")
+VAULT = os.path.join(HOME, "Documents", "Obsidian Vault")
+CACHE = os.path.join(HOME, ".cache", "rice-status")
+MODS = ["agents-side", "context-board", "session-map", "blast-radius", "system-one", "witness", "hub-jobs"]
+ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", ""))
+
+
+def run(cmd, cwd=None, timeout=20):
+    try:
+        r = subprocess.run(cmd, cwd=cwd, env=ENV, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except Exception:
+        return 1, ""
+
+
+def repo_paths():
+    seen, out = set(), []
+    def add(name, p):
+        rp = os.path.realpath(p)
+        if rp not in seen and os.path.exists(os.path.join(p, ".git")):
+            seen.add(rp); out.append((name, p))
+    add("Work", WORK)
+    add("dotfiles", DOTFILES)
+    add("obsidian-vault", VAULT)
+    try:
+        name = None
+        for line in open(os.path.join(WORK, "repos.yaml")):
+            m = re.match(r'\s*-\s*name:\s*"?([^"]+)"?', line)
+            if m: name = m.group(1)
+            m = re.match(r'\s*path:\s*"?([^"]+)"?', line)
+            if m and name: add(name, os.path.join(WORK, m.group(1)))
+    except OSError:
+        pass
+    return out
+
+
+def repo_state(name, path):
+    code, out = run(["git", "status", "--porcelain=v1", "-b"], cwd=path)
+    if code:
+        return {"name": name, "path": path, "error": True}
+    lines = out.splitlines()
+    head = lines[0] if lines else ""
+    files = lines[1:]
+    branch = head[3:].split("...")[0]
+    ahead = int((re.search(r"ahead (\d+)", head) or [0, 0])[1])
+    behind = int((re.search(r"behind (\d+)", head) or [0, 0])[1])
+    return {
+        "name": name, "path": path.replace(HOME, "~"), "branch": branch,
+        "modified": sum(1 for f in files if not f.startswith("??")),
+        "untracked": sum(1 for f in files if f.startswith("??")),
+        "ahead": ahead, "behind": behind, "noUpstream": "..." not in head,
+    }
+
+
+def mods():
+    try:
+        data = json.load(open(os.path.join(HOME, ".claude", "plugins", "installed_plugins.json")))
+        have = data.get("plugins", data)
+    except (OSError, ValueError):
+        have = {}
+    return [{"name": m, "ok": (m + "@mod-claude") in have} for m in MODS]
+
+
+def vault():
+    v = {"present": os.path.isdir(os.path.join(VAULT, ".git"))}
+    if not v["present"]:
+        return v
+    _, ts = run(["git", "log", "-1", "--format=%ct"], cwd=VAULT)
+    v["lastCommit"] = int(ts.strip() or 0)
+    st = repo_state("vault", VAULT)
+    v.update(dirty=st.get("modified", 0) + st.get("untracked", 0), ahead=st.get("ahead", 0))
+    code, _ = run(["launchctl", "list", "com.user.vault-sync"])
+    v["jobLoaded"] = code == 0
+    # vault-sync only logs when it commits; brain-daily also syncs nightly. Newest of both.
+    logs = [os.path.join(HOME, ".cache", j, "log") for j in ("vault-sync", "brain-daily")]
+    v["lastSyncLog"] = max([int(os.path.getmtime(l)) for l in logs if os.path.exists(l)] or [0])
+    return v
+
+
+def restore():
+    os.makedirs(CACHE, exist_ok=True)
+    cache = os.path.join(CACHE, "restore.json")
+    if os.path.exists(cache) and time.time() - os.path.getmtime(cache) < 1800:
+        try:
+            return json.load(open(cache))
+        except ValueError:
+            pass
+    script = os.path.join(DOTFILES, "restore")
+    code, out = run([script, "--list"], cwd=DOTFILES, timeout=90)
+    defaults = {}
+    try:
+        cat = json.load(open(os.path.join(DOTFILES, "restore.catalog.json")))
+        defaults = {i["label"]: i.get("default", True) for i in cat["items"]}
+    except (OSError, ValueError, KeyError):
+        pass
+    missing, total = [], 0
+    for line in out.splitlines():
+        m = re.match(r"(installed|-)\s+(.+?)\s{2,}(.+)$", line)
+        if not m:
+            continue
+        label = m.group(3).strip()
+        if not defaults.get(label, True):
+            continue  # optional items (default off) don't count as missing
+        total += 1
+        if m.group(1) == "-":
+            missing.append({"group": m.group(2).strip(), "label": label})
+    res = {"ok": code == 0, "total": total, "missing": missing, "checked": int(time.time())}
+    json.dump(res, open(cache, "w"))
+    return res
+
+
+def hub():
+    jobs_dir = os.path.join(HOME, ".hub", "jobs")
+    running = []
+    if os.path.isdir(jobs_dir):
+        for j in sorted(os.listdir(jobs_dir))[-30:]:
+            meta = os.path.join(jobs_dir, j, "meta.json")
+            try:
+                d = json.load(open(meta))
+            except (OSError, ValueError):
+                continue
+            if d.get("state") in ("running", "queued"):
+                running.append({"id": j, "agent": d.get("agent"), "state": d.get("state")})
+    return running
+
+
+def main():
+    repos = [repo_state(n, p) for n, p in repo_paths()]
+    snap = {"at": int(time.time()), "repos": repos, "mods": mods(), "vault": vault(), "restore": restore(), "hub": hub()}
+    if "--text" not in sys.argv:
+        print(json.dumps(snap)); return
+    ago = lambda t: "never" if not t else "%dh ago" % ((time.time() - t) // 3600)
+    print("REPOS")
+    for r in repos:
+        if r.get("error"):
+            print("  !  %s  git error" % r["name"]); continue
+        flag = "●" if r["modified"] or r["untracked"] or r["ahead"] else "✓"
+        print("  %s  %-16s %-10s %2d mod  %2d new  %2d unpushed" % (flag, r["name"], r["branch"][:10], r["modified"], r["untracked"], r["ahead"]))
+    print("MOD-CLAUDE  " + "  ".join(("✓ " if m["ok"] else "✗ ") + m["name"] for m in snap["mods"]))
+    v = snap["vault"]
+    print("VAULT       commit %s · %d dirty · %d unpushed · sync job %s · log %s" % (
+        ago(v.get("lastCommit")), v.get("dirty", 0), v.get("ahead", 0), "loaded" if v.get("jobLoaded") else "NOT loaded", ago(v.get("lastSyncLog"))))
+    rs = snap["restore"]
+    print("RESTORE     %d/%d installed" % (rs["total"] - len(rs["missing"]), rs["total"]) +
+          ("  missing: " + ", ".join(m["label"] for m in rs["missing"]) if rs["missing"] else ""))
+    print("HUB         %d running" % len(snap["hub"]))
+
+
+if __name__ == "__main__":
+    main()

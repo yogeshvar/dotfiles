@@ -96,6 +96,7 @@ cask "adguard"
 cask "nikitabobko/tap/aerospace"
 # Anthropic's official Claude AI desktop app
 cask "claude"
+cask "ubersicht"  # desktop widgets: rice-status island (ubersicht/ stow package)
 # Write, edit, and chat about your code with AI
 cask "cursor"
 # Voice and text chat software
