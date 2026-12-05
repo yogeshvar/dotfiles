@@ -122,8 +122,8 @@ const Graph = ({ days }) => {
   return <div style={{ display: "flex", gap: 2 }}>{cols}</div>;
 };
 
-const Vault = ({ v, busy, dispatch }) => {
-  if (!v.present) return <div><div className={h}><span>obsidian vault</span></div><span style={{ color: C.red }}>vault not found</span></div>;
+const Vault = ({ v = {}, busy, dispatch }) => {
+  if (!v.present || !v.days) return <div><div className={h}><span>obsidian vault</span></div><span style={{ color: C.red }}>vault not found</span></div>;
   const needs = !v.syncedToday || v.dirty > 0 || v.ahead > 0;
   const synced = Object.keys(v.days).length;
   return (
@@ -147,18 +147,21 @@ const Vault = ({ v, busy, dispatch }) => {
   );
 };
 
-const Restore = ({ r }) => (
+const Restore = ({ r = {} }) => {
+  const left = r.left || [];
+  return (
   <div className={h} style={{ cursor: r.done ? "default" : "pointer" }}
-       title={r.done ? "" : r.left.join(", ")}
+       title={r.done ? "" : left.join(", ")}
        onClick={() => !r.done && inKitty("$HOME/dotfiles", "./restore")}>
     <span>restore</span>
     {r.done
       ? <span style={{ color: C.green, textTransform: "none" }}>✓ done</span>
-      : <span style={{ color: C.orange, textTransform: "none" }}>{r.left.length} left: {r.left.slice(0, 2).join(", ")}{r.left.length > 2 ? "…" : ""}</span>}
+      : <span style={{ color: C.orange, textTransform: "none" }}>{left.length} left: {left.slice(0, 2).join(", ")}{left.length > 2 ? "…" : ""}</span>}
   </div>
-);
+  );
+};
 
-const Secrets = ({ s, busy, dispatch }) => {
+const Secrets = ({ s = {}, busy, dispatch }) => {
   if (!s.store) {
     return (
       <div>
@@ -170,7 +173,9 @@ const Secrets = ({ s, busy, dispatch }) => {
       </div>
     );
   }
-  const todo = s.unsaved.length + s.stale.length;
+  const unsaved = s.unsaved || [], stale = s.stale || [], notRestored = s.notRestored || [];
+  s = { ...s, unsaved, stale, notRestored };
+  const todo = unsaved.length + stale.length;
   const ok = !todo && !s.notRestored.length && !s.unpushed && !s.uncommitted;
   return (
     <div>

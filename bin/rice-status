@@ -105,7 +105,9 @@ def restore(fresh=False):
     cache = os.path.join(CACHE, "restore.json")
     if not fresh and os.path.exists(cache) and time.time() - os.path.getmtime(cache) < 1800:
         try:
-            return json.load(open(cache))
+            cached = json.load(open(cache))
+            if "left" in cached and "done" in cached:   # ignore caches written by older versions
+                return cached
         except ValueError:
             pass
     code, out = run([os.path.join(DOTFILES, "restore"), "--list"], cwd=DOTFILES, timeout=90)
