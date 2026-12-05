@@ -1,0 +1,145 @@
+import importlib.machinery
+import importlib.util
+import os
+import unittest
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+loader = importlib.machinery.SourceFileLoader("agent_usage", os.path.join(ROOT, "bin", "agent-usage"))
+spec = importlib.util.spec_from_loader("agent_usage", loader)
+agent_usage = importlib.util.module_from_spec(spec)
+loader.exec_module(agent_usage)
+
+UTC = timezone.utc
+NOW = datetime(2026, 12, 4, 20, 0, tzinfo=UTC)
+
+GROK_BODY = {
+    "config": {
+        "currentPeriod": {
+            "type": "USAGE_PERIOD_TYPE_WEEKLY",
+            "start": "2026-11-27T21:34:56.532+00:00",
+            "end": "2026-12-04T21:34:56.532+00:00",
+        },
+        "creditUsagePercent": 12.0,
+        "productUsage": [
+            {"product": "GrokBuild", "usagePercent": 10.0},
+            {"product": "GrokVoice", "usagePercent": 2.0},
+        ],
+    }
+}
+
+CLAUDE_BODY = {
+    "five_hour": {"utilization": 13.0, "resets_at": "2026-12-05T00:50:00+00:00"},
+    "seven_day": {"utilization": 55.0, "resets_at": "2026-12-06T00:00:00+00:00"},
+    "seven_day_sonnet": None,
+    "seven_day_opus": None,
+    "extra_usage": {"is_enabled": False, "utilization": 0.0},
+}
+
+
+def login(email, expires, key="secret-key"):
+    return {
+        "auth_mode": "oidc",
+        "oidc_issuer": "https://auth.x.ai",
+        "key": key,
+        "email": email,
+        "expires_at": expires,
+        "refresh_token": "refresh",
+    }
+
+
+class GrokParseTests(unittest.TestCase):
+    def test_billing_percent_products_and_period_end(self):
+        parsed = agent_usage.parse_grok_billing(GROK_BODY)
+        self.assertEqual(parsed["status"], "ok")
+        self.assertEqual(parsed["percent"], 12.0)
+        self.assertEqual(parsed["resets_at"], "2026-12-04T21:34:56.532+00:00")
+        self.assertEqual(
+            parsed["products"],
+            [
+                {"label": "Grok Build", "percent": 10.0},
+                {"label": "Grok Voice", "percent": 2.0},
+            ],
+        )
+
+    def test_pick_fresh_xai_key(self):
+        doc = {
+            "https://other.example/old": login("old@example.com", "2026-12-01T00:00:00Z", key="old"),
+            "https://auth.x.ai::fresh": login("fresh@example.com", "2026-12-05T00:00:00Z", key="fresh"),
+        }
+        chosen = agent_usage.pick_grok_login(doc, NOW)
+        self.assertEqual(chosen["key"], "fresh")
+        self.assertEqual(chosen["email"], "fresh@example.com")
+        self.assertFalse(chosen["expired"])
+
+    def test_all_expired_is_marked(self):
+        doc = {"https://auth.x.ai::a": login("a@example.com", "2026-12-01T00:00:00Z")}
+        chosen = agent_usage.pick_grok_login(doc, NOW)
+        self.assertTrue(chosen["expired"])
+
+
+class ClaudeParseTests(unittest.TestCase):
+    def test_windows_skip_null_model_buckets(self):
+        parsed = agent_usage.parse_claude_usage(CLAUDE_BODY)
+        self.assertEqual(parsed["status"], "ok")
+        self.assertEqual(parsed["percent"], 55.0)
+        self.assertEqual([meter["label"] for meter in parsed["meters"]], ["5h", "week"])
+        self.assertEqual(parsed["meters"][0]["resets_at"], "2026-12-05T00:50:00+00:00")
+
+    def test_includes_sonnet_when_present(self):
+        body = dict(CLAUDE_BODY)
+        body["seven_day_sonnet"] = {"utilization": 4.0, "resets_at": "2026-12-06T00:00:00+00:00"}
+        parsed = agent_usage.parse_claude_usage(body)
+        self.assertEqual([meter["label"] for meter in parsed["meters"]], ["5h", "week", "wk sonnet"])
+
+    def test_statusline_rejects_stale_file(self):
+        fresh = {
+            "five_hour": {"used_percentage": 11, "resets_at": 1796431800},
+            "seven_day": {"used_percentage": 54, "resets_at": 1796515200},
+            "timestamp": int(NOW.timestamp() * 1000),
+        }
+        parsed = agent_usage.parse_statusline(fresh, NOW)
+        self.assertEqual(parsed["source"], "statusline")
+        self.assertEqual([meter["label"] for meter in parsed["meters"]], ["5h", "week"])
+        stale = dict(fresh)
+        stale["timestamp"] = int(NOW.timestamp() * 1000) - 16 * 60 * 1000
+        self.assertIsNone(agent_usage.parse_statusline(stale, NOW))
+
+
+class RenderTests(unittest.TestCase):
+    def test_rows(self):
+        grok = agent_usage.parse_grok_billing(GROK_BODY)
+        grok["email"] = "a@example.com"
+        claude = agent_usage.parse_claude_usage(CLAUDE_BODY)
+        report = {
+            "grok-a": grok,
+            "grok-b": {"status": "signed-out", "detail": "signed out - run grok-b"},
+            "claude": claude,
+        }
+        text = agent_usage.render(report, UTC)
+        first = text.splitlines()[0]
+        self.assertTrue(first.startswith("grok-a"))
+        self.assertIn("a@example.com", first)
+        self.assertIn("week", first)
+        self.assertIn("12%", text)
+        self.assertIn("Grok Build 10%", text)
+        self.assertIn("Grok Voice 2%", text)
+        self.assertIn("resets Fri 21:34", text)
+        self.assertIn("signed out - run grok-b", text)
+        self.assertIn("claude", text)
+        self.assertIn("5h", text)
+        self.assertIn("week", text)
+        self.assertNotIn("secret", text)
+
+    def test_public_json_drops_nothing_secret(self):
+        row = agent_usage.parse_grok_billing(GROK_BODY)
+        row["email"] = "a@example.com"
+        row["key"] = "must-not-leak"
+        published = agent_usage.public_report({"grok-a": row, "grok-b": row, "claude": row})
+        self.assertNotIn("key", published["grok-a"])
+        self.assertEqual(published["grok-a"]["email"], "a@example.com")
+        self.assertEqual(published["grok-a"]["percent"], 12.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

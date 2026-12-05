@@ -11,7 +11,8 @@ DAY is YYYY-MM-DD, "today" or "yesterday".
 
 What it knows, all read on this Mac, for that one day:
   * AI usage: Claude Code (sessions, prompts, tokens, tools, late nights; % of the weekly limit when
-    it's today), Grok (sessions, tokens), opencode (tokens, today only).
+    it's today), Grok (main sessions, turns, tokens, model), opencode (tokens, today only).
+    An agent with nothing that day is left off the profile line.
   * 2-4 vague themes that Claude Haiku writes from the Summary of that day's non-client chat notes
     (the ones the day's Daily note links to).
 Days with no chats and no AI use get no strip. Only those facts go into the prompts. A privacy gate
@@ -144,28 +145,54 @@ def claude_usage(since, until):
     }
 
 
+def local_time(raw):
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).astimezone(LOCAL_TZ)
+    except ValueError:
+        return None
+
+
+def main_grok(summary):
+    """User chats only. Spawned research agents (general-purpose, seo-*) stay out of the public totals."""
+    name = (summary or {}).get("agent_name") or ""
+    return not name or name.startswith("grok")
+
+
 def grok_usage(since, until):
-    sessions = tokens = 0
+    """Main Grok sessions whose usage file (or, if it is missing, last activity) falls in [since, until)."""
+    sessions = tokens = turns = 0
     cost = 0.0
     models = collections.Counter()
-    for u in (HOME / ".grok/sessions").glob("*/*/usage.json"):
+    for summ_path in (HOME / ".grok/sessions").glob("*/*/summary.json"):
         try:
-            d = json.loads(u.read_text())
-            if not since <= datetime.fromisoformat(d["updatedAt"]) < until:
-                continue
-            s = d["session"]
-        except (ValueError, KeyError, OSError):
-            continue
-        tokens += s.get("totalTokens") or 0
-        cost += (s.get("costUsdTicks") or 0) / 1e10
-        models[s.get("primaryModelId") or "?"] += 1
-        try:
-            summ = json.loads((u.parent / "summary.json").read_text())
-            if summ.get("agent_name", "grok-build-plan") == "grok-build-plan":
-                sessions += 1
+            summary = json.loads(summ_path.read_text())
         except (ValueError, OSError):
-            sessions += 1
-    return {"sessions": sessions, "tokens": tokens, "cost_usd": round(cost, 2),
+            continue
+        if not main_grok(summary):
+            continue
+        usage = None
+        usage_path = summ_path.parent / "usage.json"
+        if usage_path.exists():
+            try:
+                usage = json.loads(usage_path.read_text())
+            except (ValueError, OSError):
+                usage = None
+        when = local_time((usage or {}).get("updatedAt")) if usage else None
+        if when is None:
+            when = local_time(summary.get("last_active_at") or summary.get("updated_at"))
+        if when is None or when < since or when >= until:
+            continue
+        sess = (usage or {}).get("session") or {}
+        sessions += 1
+        tokens += sess.get("totalTokens") or 0
+        turns += sess.get("turnCount") or 0
+        cost += (sess.get("costUsdTicks") or 0) / 1e10
+        model = sess.get("primaryModelId") or summary.get("current_model_id")
+        if model:
+            models[model] += 1
+    return {"sessions": sessions, "turns": turns, "tokens": tokens, "cost_usd": round(cost, 2),
             "models": [k for k, _ in models.most_common(2)]}
 
 
@@ -295,25 +322,38 @@ def human(n):
     return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
 
 
+def _plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
 def usage_line(f):
+    """One bullet per agent that actually ran. A zero is left off, so the line is the agents in use."""
     c, g, o = f["claude_code"], f["grok"], f["opencode"]
-    parts = [f"🤖 **{c['sessions']} Claude Code session{'s' if c['sessions'] != 1 else ''}** · "
-             f"{c['prompts']} prompts · {human(c['output_tokens'])} tokens written"]
-    if c["weekly_limit_used_percent"] is not None:
-        parts.append(f"{c['weekly_limit_used_percent']}% of the weekly limit used so far")
-    if c["sessions_after_midnight"]:
-        parts.append(f"up past midnight ({c['sessions_after_midnight']} late session{'s' if c['sessions_after_midnight'] != 1 else ''})")
-    elif c["latest_prompt"]:
-        parts.append(f"last prompt at {c['latest_prompt']}")
-    if c["top_tools"]:
-        parts.append("favourite tool: " + c["top_tools"][0].split(" ×")[0])
-    line = " · ".join(parts)
-    extra = []
+    bullets = []
+    if c["sessions"]:
+        parts = [f"🤖 **{_plural(c['sessions'], 'Claude Code session')}** · "
+                 f"{_plural(c['prompts'], 'prompt')} · {human(c['output_tokens'])} tokens written"]
+        if c["weekly_limit_used_percent"] is not None:
+            parts.append(f"{c['weekly_limit_used_percent']}% of the weekly limit used so far")
+        if c["sessions_after_midnight"]:
+            parts.append(f"up past midnight ({_plural(c['sessions_after_midnight'], 'late session')})")
+        elif c["latest_prompt"]:
+            parts.append(f"last prompt at {c['latest_prompt']}")
+        if c["top_tools"]:
+            parts.append("favourite tool: " + c["top_tools"][0].split(" ×")[0])
+        bullets.append(" · ".join(parts))
     if g["sessions"]:
-        extra.append(f"🦖 Grok: {g['sessions']} session{'s' if g['sessions'] != 1 else ''}, {human(g['tokens'])} tokens")
+        parts = [f"🦖 **{_plural(g['sessions'], 'Grok session')}**"]
+        if g["turns"]:
+            parts.append(_plural(g["turns"], "turn"))
+        parts.append(f"{human(g['tokens'])} tokens")
+        if g["models"]:
+            parts.append(g["models"][0])
+        bullets.append(" · ".join(parts))
     if o and o["tokens"]:
-        extra.append(f"🧩 opencode: {human(o['tokens'])} tokens")
-    return f"**{f['day']}**\n\n- {line}\n" + (f"- {' · '.join(extra)}\n" if extra else "")
+        bullets.append(f"🧩 **opencode** · {human(o['tokens'])} tokens")
+    body = "".join(f"- {b}\n" for b in bullets)
+    return f"**{f['day']}**\n\n{body}"
 
 
 # ---------------------------------------------------------------- the strip
