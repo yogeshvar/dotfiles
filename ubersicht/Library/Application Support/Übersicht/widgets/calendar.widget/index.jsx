@@ -2,7 +2,7 @@
 import { css, run } from "uebersicht";
 
 const PATHS = "PATH=/opt/homebrew/bin:/usr/bin:/bin:$HOME/.local/bin:$HOME/dotfiles/bin:$PATH";
-export const command = `${PATHS} "$HOME/dotfiles/bin/cal-events" --hours 36`;
+export const command = `${PATHS} "$HOME/dotfiles/bin/cal-events" --hours 36 --calendar 'Maggie & Grams'`;
 export const refreshFrequency = 60 * 1000;
 
 const C = {
@@ -167,7 +167,7 @@ const EventRow = ({ ev, nowMs }) => {
           onClick={ev.url ? () => openUrl(ev.url) : undefined}
         >
           <span style={{ width: 3, height: 14, borderRadius: 2, background: color, flex: "none" }} />
-          <span className={dim} style={{ width: 104, flex: "none" }}>{when}</span>
+          <span className={dim} style={{ width: 84, flex: "none" }}>{when}</span>
           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{ev.title}</span>
           {inProgress ? <span style={{ color: C.green, flex: "none" }}>now</span> : null}
           {!inProgress && soonText ? <span style={{ color: C.cyan, flex: "none" }}>{soonText}</span> : null}
