@@ -14,6 +14,7 @@ import curses
 import json
 import os
 import queue
+import re
 import shlex
 import subprocess
 import sys
@@ -87,12 +88,31 @@ def command_for(item):
 
 # ----------------------------------------------------------------- stow
 
+def stow_ignores(base):
+    """The package's .stow-local-ignore as regexes, matched the way stow does: a pattern with a
+    "/" is matched against "/path/from/package/root", any other against the file name alone."""
+    pats = []
+    try:
+        for line in open(os.path.join(base, ".stow-local-ignore")):
+            line = line.strip()
+            if line and not line.startswith("#"):
+                pats.append(re.compile(line))
+    except OSError:
+        pass
+    return pats
+
+
 def stow_files(pkg):
     base = os.path.join(REPO, pkg)
+    ignores = stow_ignores(base)
     for root, _dirs, files in os.walk(base):
         for f in files:
             full = os.path.join(root, f)
-            yield os.path.relpath(full, base), full
+            rel = os.path.relpath(full, base)
+            if f == ".stow-local-ignore" or any(
+                    (p.search("/" + rel) if "/" in p.pattern else p.fullmatch(f)) for p in ignores):
+                continue
+            yield rel, full
 
 
 def stow_installed(pkg):

@@ -57,11 +57,17 @@ class CatalogTests(unittest.TestCase):
     def test_no_third_party_imports(self):
         src = open(os.path.join(ROOT, "restore")).read()
         mods = set(re.findall(r"^(?:import|from) (\w+)", src, re.M))
-        stdlib = {"argparse", "concurrent", "curses", "json", "os", "queue", "shlex", "subprocess", "sys", "threading", "time"}
+        stdlib = {"argparse", "concurrent", "curses", "json", "os", "queue", "re", "shlex", "subprocess", "sys", "threading", "time"}
         self.assertLessEqual(mods, stdlib)
 
 
 class StowTests(unittest.TestCase):
+    def test_stow_files_honours_local_ignore(self):
+        files = dict(restore.stow_files("claude"))
+        self.assertNotIn(".stow-local-ignore", files)
+        self.assertNotIn("settings.json.tmpl", files)
+        self.assertIn(".claude/CLAUDE.md", files)
+
     def test_conflict_backup_and_link(self):
         with tempfile.TemporaryDirectory() as home:
             restore.HOME = home

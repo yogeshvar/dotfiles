@@ -1,5 +1,4 @@
 tap "felixkratz/formulae", "https://github.com/FelixKratz/homebrew-formulae", trusted: true
-tap "hashicorp/tap"
 tap "nikitabobko/tap"
 # Resource monitor. C++ version and continuation of bashtop and bpytop
 brew "git-crypt"   # encrypts Finance/ in the Obsidian vault repo
@@ -10,7 +9,6 @@ brew "colima"
 # Pack, ship and run any application as a lightweight container
 brew "docker"
 # Docker CLI plugin for extended build capabilities with BuildKit
-brew "docker-buildx"
 # Like neofetch, but much faster because written mostly in C
 brew "fastfetch"
 brew "cbonsai"      # growing bonsai for the `rice` screenshot layout
@@ -29,7 +27,6 @@ brew "nvm"
 # PDF rendering library (based on the xpdf-3.0 code base)
 brew "poppler"
 # Object-relational database system
-brew "postgresql@16", restart_service: :changed, link: true
 # Python version management
 brew "pyenv"
 # Powerful, clean, object-oriented scripting language
@@ -47,7 +44,6 @@ brew "universal-ctags"
 # Extremely fast Python package installer and resolver, written in Rust
 brew "uv"
 # Generate your Xcode project from a spec file and your folder structure
-brew "xcodegen"
 # Fish-like fast/unobtrusive autosuggestions for zsh
 brew "zsh-autosuggestions"
 # Fish shell like syntax highlighting for zsh
@@ -83,13 +79,11 @@ brew "aerc"
 # Outline around the focused window
 brew "felixkratz/formulae/borders"
 # Self-improving AI agent in the terminal (Nous Research)
-brew "hermes-agent"
 # Scripting language (sketchybar config is Lua)
 brew "lua"
 # Custom macOS statusbar with shell plugin, interaction and graph support
 brew "felixkratz/formulae/sketchybar"
 # Terraform
-brew "hashicorp/tap/terraform", trusted: true
 # Stand alone ad blocker
 cask "adguard"
 # i3-like tiling window manager
@@ -98,7 +92,7 @@ cask "nikitabobko/tap/aerospace"
 cask "claude"
 cask "ubersicht"  # desktop widgets: rice-status island (ubersicht/ stow package)
 # Write, edit, and chat about your code with AI
-cask "cursor"
+cask "grok-build-app"
 # Voice and text chat software
 cask "discord"
 cask "font-hack-nerd-font"
@@ -110,7 +104,6 @@ cask "font-sf-pro"
 cask "font-sf-mono"
 cask "sf-symbols"
 # Set of tools to manage resources and applications hosted on Google Cloud
-cask "gcloud-cli"
 # Free and open-source media player
 cask "iina"
 # GPU-based terminal emulator
@@ -123,7 +116,6 @@ cask "moonlight"
 # Control your tools with a few keystrokes
 cask "raycast"
 # Music streaming service
-cask "spotify"
 # Messaging app with a focus on speed and security
 cask "telegram"
 # Google Chromium, sans integration with Google

@@ -55,3 +55,14 @@
   `{{resolve:secretsmanager:secret-id:SecretString:json-key}}` with
   `asm-exec` so the secret resolves at runtime without entering context.
 <!-- END AWS Agent Toolkit rules -->
+
+<!-- TOKEN_OPTIMIZER:MODEL_ROUTING -->
+## Model & Effort Routing (by Token Optimizer)
+For each task pick both a model and an effort level. Effort maps to this platform's thinking budget.
+- Easy (typo, rename, format, grep, single-file): haiku at low effort.
+- Standard (a bounded feature or fix): sonnet at medium effort.
+- Hard (security, migrations, concurrency, architecture): opus at high effort.
+- The cheapest models (haiku) and the lowest efforts are for easy work only. Never route a significant task there.
+- For a specific task, run: `measure.py route --task "..."`.
+<!-- updated 2026-12-04T00:00 -->
+<!-- /TOKEN_OPTIMIZER:MODEL_ROUTING -->

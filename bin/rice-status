@@ -1,27 +1,34 @@
 #!/usr/bin/env python3
 """rice-status: one JSON snapshot of the Mac's health, for the Übersicht widget.
 
-  rice-status          JSON (what the widget reads)
-  rice-status --text   the same, readable in a terminal
+  rice-status                JSON (what the widget reads)
+  rice-status --text         the same, readable in a terminal
+  rice-status --fresh        skip the 30 min restore cache
+  rice-status sync-vault     run vault-sync now, then refresh the widget   (widget button)
+  rice-status save-secrets   save unsaved/changed secrets to Lockshelf      (widget button)
 
 Sections:
   repos    every git repo in ~/Work/repos.yaml (+ ~/Work, dotfiles, vault): dirty files, unpushed commits
-  mods     the 7 mod-claude plugins: installed or missing
-  vault    Obsidian vault: last commit, dirty files, vault-sync job loaded, last sync log write
-  restore  ./restore --list items not installed (cached 30 min; brew list is slow)
+  vault    Obsidian vault: commits per day (26 weeks), synced today, dirty/unpushed, sync job loaded
+  restore  done, or the default ./restore items still missing
+  secrets  Lockshelf: secret files on disk not saved, changed since saved, saved but not on disk
   hub      agent-hub jobs running now
 
-Local only: no git fetch, no network.
+Local only: no git fetch, no network, never decrypts or prints a secret value.
 """
-import json, os, re, subprocess, sys, time
+import datetime, hashlib, json, os, re, subprocess, sys, time
 
 HOME = os.path.expanduser("~")
 WORK = os.path.join(HOME, "Work")
 DOTFILES = os.path.join(HOME, "dotfiles")
 VAULT = os.path.join(HOME, "Documents", "Obsidian Vault")
 CACHE = os.path.join(HOME, ".cache", "rice-status")
-MODS = ["agents-side", "context-board", "session-map", "blast-radius", "system-one", "witness", "hub-jobs"]
-ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", ""))
+STORE = os.environ.get("LOCKSHELF_STORE", os.path.join(HOME, ".local", "share", "lockshelf"))
+MANIFEST = os.path.join(CACHE, "secrets-manifest.json")  # sha256 of each file when last saved; 0600
+SKIP = {"node_modules", "agent", "cache", ".DS_Store", "known_hosts.old"}  # same as lockshelf's walk()
+WIDGET = "rice-status-widget-index-jsx"
+ENV = dict(os.environ, PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:"
+           + os.path.join(DOTFILES, "bin") + ":" + os.environ.get("PATH", ""))
 
 
 def run(cmd, cwd=None, timeout=20):
@@ -31,6 +38,8 @@ def run(cmd, cwd=None, timeout=20):
     except Exception:
         return 1, ""
 
+
+# ----------------------------------------------------------------- repos
 
 def repo_paths():
     seen, out = set(), []
@@ -60,82 +69,175 @@ def repo_state(name, path):
     lines = out.splitlines()
     head = lines[0] if lines else ""
     files = lines[1:]
-    branch = head[3:].split("...")[0]
-    ahead = int((re.search(r"ahead (\d+)", head) or [0, 0])[1])
-    behind = int((re.search(r"behind (\d+)", head) or [0, 0])[1])
     return {
-        "name": name, "path": path.replace(HOME, "~"), "branch": branch,
+        "name": name, "path": path.replace(HOME, "~"), "branch": head[3:].split("...")[0],
         "modified": sum(1 for f in files if not f.startswith("??")),
         "untracked": sum(1 for f in files if f.startswith("??")),
-        "ahead": ahead, "behind": behind, "noUpstream": "..." not in head,
+        "ahead": int((re.search(r"ahead (\d+)", head) or [0, 0])[1]),
+        "behind": int((re.search(r"behind (\d+)", head) or [0, 0])[1]),
     }
 
 
-def mods():
-    try:
-        data = json.load(open(os.path.join(HOME, ".claude", "plugins", "installed_plugins.json")))
-        have = data.get("plugins", data)
-    except (OSError, ValueError):
-        have = {}
-    return [{"name": m, "ok": (m + "@mod-claude") in have} for m in MODS]
-
+# ----------------------------------------------------------------- vault
 
 def vault():
     v = {"present": os.path.isdir(os.path.join(VAULT, ".git"))}
     if not v["present"]:
         return v
+    _, out = run(["git", "log", "--since=27.weeks", "--format=%cd", "--date=short"], cwd=VAULT)
+    days = {}
+    for d in out.split():
+        days[d] = days.get(d, 0) + 1
     _, ts = run(["git", "log", "-1", "--format=%ct"], cwd=VAULT)
-    v["lastCommit"] = int(ts.strip() or 0)
     st = repo_state("vault", VAULT)
-    v.update(dirty=st.get("modified", 0) + st.get("untracked", 0), ahead=st.get("ahead", 0))
     code, _ = run(["launchctl", "list", "com.user.vault-sync"])
-    v["jobLoaded"] = code == 0
-    # vault-sync only logs when it commits; brain-daily also syncs nightly. Newest of both.
-    logs = [os.path.join(HOME, ".cache", j, "log") for j in ("vault-sync", "brain-daily")]
-    v["lastSyncLog"] = max([int(os.path.getmtime(l)) for l in logs if os.path.exists(l)] or [0])
+    v.update(days=days, lastCommit=int(ts.strip() or 0),
+             syncedToday=datetime.date.today().isoformat() in days,
+             dirty=st.get("modified", 0) + st.get("untracked", 0), ahead=st.get("ahead", 0),
+             jobLoaded=code == 0)
     return v
 
 
-def restore():
+# ----------------------------------------------------------------- restore
+
+def restore(fresh=False):
     os.makedirs(CACHE, exist_ok=True)
     cache = os.path.join(CACHE, "restore.json")
-    if os.path.exists(cache) and time.time() - os.path.getmtime(cache) < 1800:
+    if not fresh and os.path.exists(cache) and time.time() - os.path.getmtime(cache) < 1800:
         try:
             return json.load(open(cache))
         except ValueError:
             pass
-    script = os.path.join(DOTFILES, "restore")
-    code, out = run([script, "--list"], cwd=DOTFILES, timeout=90)
-    defaults = {}
+    code, out = run([os.path.join(DOTFILES, "restore"), "--list"], cwd=DOTFILES, timeout=90)
     try:
         cat = json.load(open(os.path.join(DOTFILES, "restore.catalog.json")))
         defaults = {i["label"]: i.get("default", True) for i in cat["items"]}
     except (OSError, ValueError, KeyError):
-        pass
-    missing, total = [], 0
+        defaults = {}
+    left, total = [], 0
     for line in out.splitlines():
         m = re.match(r"(installed|-)\s+(.+?)\s{2,}(.+)$", line)
-        if not m:
-            continue
-        label = m.group(3).strip()
-        if not defaults.get(label, True):
-            continue  # optional items (default off) don't count as missing
+        if not m or not defaults.get(m.group(3).strip(), True):
+            continue  # optional items (default off) don't count
         total += 1
         if m.group(1) == "-":
-            missing.append({"group": m.group(2).strip(), "label": label})
-    res = {"ok": code == 0, "total": total, "missing": missing, "checked": int(time.time())}
+            left.append(m.group(3).strip())
+    res = {"ok": code == 0, "done": code == 0 and not left, "total": total, "left": left, "checked": int(time.time())}
     json.dump(res, open(cache, "w"))
     return res
 
+
+# ----------------------------------------------------------------- secrets
+
+def secret_files():
+    """Every file `lockshelf file` would save for the secrets-icloud list, relative to $HOME."""
+    _, out = run([os.path.join(DOTFILES, "bin", "secrets-icloud"), "paths"], timeout=30)
+    files = []
+    for rel in out.splitlines():
+        top = os.path.join(HOME, rel)
+        if os.path.isfile(top):
+            cands = [top]
+        else:
+            cands = []
+            for d, dirs, fs in os.walk(top):
+                dirs[:] = [x for x in dirs if x not in SKIP]
+                cands += [os.path.join(d, f) for f in fs if f not in SKIP]
+        for f in cands:
+            if os.path.isfile(f) and os.path.getsize(f):
+                files.append(os.path.relpath(f, HOME))
+    return sorted(set(files))
+
+
+def sha(rel):
+    with open(os.path.join(HOME, rel), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def load_manifest():
+    try:
+        return json.load(open(MANIFEST))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_manifest(m):
+    os.makedirs(CACHE, exist_ok=True)
+    fd = os.open(MANIFEST, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(m, f)
+
+
+def stored_files():
+    root = os.path.join(STORE, "files")
+    out = set()
+    for d, _, fs in os.walk(root):
+        for f in fs:
+            if f.endswith(".age"):
+                out.add(os.path.relpath(os.path.join(d, f), root)[:-4])
+    return out
+
+
+def secrets():
+    s = {"store": os.path.isdir(os.path.join(STORE, ".git")),
+         "machine": os.path.exists(os.path.join(HOME, ".config", "lockshelf", "key.age"))}
+    if not s["store"]:
+        return s
+    on_disk = secret_files()
+    stored = stored_files()
+    manifest = load_manifest()
+    changed_manifest = False
+    unsaved, stale = [], []
+    for rel in on_disk:
+        if rel not in stored:
+            unsaved.append(rel); continue
+        h = sha(rel)
+        if rel not in manifest:          # first time seen (e.g. right after a restore): assume in sync
+            manifest[rel] = h; changed_manifest = True
+        elif manifest[rel] != h:
+            stale.append(rel)
+    if changed_manifest:
+        save_manifest(manifest)
+    _, head = run(["git", "status", "--porcelain=v1", "-b"], cwd=STORE)
+    lines = head.splitlines()
+    values = os.path.join(STORE, "values")
+    s.update(
+        files=len(stored),
+        keys=len([f for f in os.listdir(values) if f.endswith(".age")]) if os.path.isdir(values) else 0,
+        unsaved=unsaved, stale=stale,
+        notRestored=sorted(f for f in stored if not os.path.exists(os.path.join(HOME, f))),
+        unpushed=int((re.search(r"ahead (\d+)", lines[0] if lines else "") or [0, 0])[1]),
+        noRemote="..." not in (lines[0] if lines else ""),
+        uncommitted=len(lines) - 1 if lines else 0,
+    )
+    return s
+
+
+def save_secrets():
+    s = secrets()
+    if not s.get("store"):
+        sys.exit("no Lockshelf store yet: run `lockshelf init` in a terminal")
+    todo = s["unsaved"] + s["stale"]
+    if todo:
+        code, out = run(["lockshelf", "file", *[os.path.join(HOME, r) for r in todo]], timeout=300)
+        print(out.strip())
+        if code:
+            sys.exit(code)
+        m = load_manifest()
+        m.update({r: sha(r) for r in todo})
+        save_manifest(m)
+    else:
+        print(run(["lockshelf", "sync"], timeout=120)[1].strip() or "nothing to save")
+
+
+# ----------------------------------------------------------------- hub / misc
 
 def hub():
     jobs_dir = os.path.join(HOME, ".hub", "jobs")
     running = []
     if os.path.isdir(jobs_dir):
         for j in sorted(os.listdir(jobs_dir))[-30:]:
-            meta = os.path.join(jobs_dir, j, "meta.json")
             try:
-                d = json.load(open(meta))
+                d = json.load(open(os.path.join(jobs_dir, j, "meta.json")))
             except (OSError, ValueError):
                 continue
             if d.get("state") in ("running", "queued"):
@@ -143,26 +245,47 @@ def hub():
     return running
 
 
-def main():
-    repos = [repo_state(n, p) for n, p in repo_paths()]
-    snap = {"at": int(time.time()), "repos": repos, "mods": mods(), "vault": vault(), "restore": restore(), "hub": hub()}
-    if "--text" not in sys.argv:
-        print(json.dumps(snap)); return
-    ago = lambda t: "never" if not t else "%dh ago" % ((time.time() - t) // 3600)
+def refresh_widget():
+    run(["osascript", "-e", 'tell application id "tracesOf.Uebersicht" to refresh widget id "%s"' % WIDGET])
+
+
+def text(snap):
     print("REPOS")
-    for r in repos:
+    for r in snap["repos"]:
         if r.get("error"):
             print("  !  %s  git error" % r["name"]); continue
         flag = "●" if r["modified"] or r["untracked"] or r["ahead"] else "✓"
         print("  %s  %-16s %-10s %2d mod  %2d new  %2d unpushed" % (flag, r["name"], r["branch"][:10], r["modified"], r["untracked"], r["ahead"]))
-    print("MOD-CLAUDE  " + "  ".join(("✓ " if m["ok"] else "✗ ") + m["name"] for m in snap["mods"]))
     v = snap["vault"]
-    print("VAULT       commit %s · %d dirty · %d unpushed · sync job %s · log %s" % (
-        ago(v.get("lastCommit")), v.get("dirty", 0), v.get("ahead", 0), "loaded" if v.get("jobLoaded") else "NOT loaded", ago(v.get("lastSyncLog"))))
+    if v.get("present"):
+        week = [(datetime.date.today() - datetime.timedelta(days=i)).isoformat() for i in range(6, -1, -1)]
+        print("VAULT       today %s · last 7 days %s · %d dirty · %d unpushed · sync job %s" % (
+            "synced" if v["syncedToday"] else "NOT synced", "".join("■" if v["days"].get(d) else "□" for d in week),
+            v["dirty"], v["ahead"], "loaded" if v["jobLoaded"] else "NOT loaded"))
     rs = snap["restore"]
-    print("RESTORE     %d/%d installed" % (rs["total"] - len(rs["missing"]), rs["total"]) +
-          ("  missing: " + ", ".join(m["label"] for m in rs["missing"]) if rs["missing"] else ""))
+    print("RESTORE     " + ("done (%d items)" % rs["total"] if rs["done"] else "%d left: %s" % (len(rs["left"]), ", ".join(rs["left"]))))
+    s = snap["secrets"]
+    if not s["store"]:
+        print("SECRETS     no Lockshelf store: run `lockshelf init`")
+    else:
+        print("SECRETS     %d files + %d keys in Lockshelf · %d not saved · %d changed · %d not restored · %d unpushed" % (
+            s["files"], s["keys"], len(s["unsaved"]), len(s["stale"]), len(s["notRestored"]), s["unpushed"]))
+        for label, xs in (("not saved", s["unsaved"]), ("changed", s["stale"]), ("not restored", s["notRestored"])):
+            for x in xs[:15]:
+                print("    %-12s ~/%s" % (label, x))
     print("HUB         %d running" % len(snap["hub"]))
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["sync-vault"]:
+        code, out = run([os.path.join(DOTFILES, "bin", "vault-sync")], timeout=300)
+        print(out.strip()); refresh_widget(); sys.exit(code)
+    if args[:1] == ["save-secrets"]:
+        save_secrets(); refresh_widget(); return
+    snap = {"at": int(time.time()), "repos": [repo_state(n, p) for n, p in repo_paths()],
+            "vault": vault(), "restore": restore(fresh="--fresh" in args), "secrets": secrets(), "hub": hub()}
+    text(snap) if "--text" in args else print(json.dumps(snap))
 
 
 if __name__ == "__main__":
