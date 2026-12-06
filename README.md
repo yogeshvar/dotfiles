@@ -38,7 +38,7 @@ cd ~/dotfiles && claude
 Paste this prompt:
 
 ```
-Restore this Mac by following AGENTS.md in this repo. Do every step you can yourself. When a step needs my passphrase or a login, open a kitty window for it and wait for me. Never print secret contents. At the end, give me the verification results and the list of manual steps left for me.
+Restore this Mac by following AGENTS.md in this repo. Do every step you can yourself. When a step needs my password, passphrase or a login, open a terminal window for it and wait for me. Never print secret contents. At the end, give me the verification results and the list of manual steps left for me.
 ```
 
 The agent stops and asks before anything that needs the Lockshelf recovery passphrase, a login, or would overwrite files.

@@ -28,47 +28,28 @@ Read `README.md` and `restore.catalog.json` first.
 
 Do these in order.
 
-1. See the current state, then install everything that does not need a person:
+1. The owner runs the restore in a real terminal. Seven items need a person: Homebrew and the power profile ask for the Mac password, the SF fonts and Claude plugins may prompt, and `secrets` runs `gh auth login` and `lockshelf join` (the owner types the Lockshelf recovery passphrase from their password manager). From your shell they fail, and everything after Homebrew gets blocked. So open Terminal.app for the owner (kitty is not installed yet):
 
    ```sh
-   ./restore --list
-   ./restore -y
+   osascript -e 'tell application "Terminal" to do script "cd ~/dotfiles && ./restore -y"' -e 'tell application "Terminal" to activate'
    ```
 
-   `./restore -y` installs Homebrew, apps, stow links, macOS defaults, and Claude settings. Report items that are blocked, and report interactive items. Leave those for a later step. If `./restore -y` starts a passphrase or login prompt, stop that command and continue below.
+   Tell the owner what it will ask for, then wait until they say it finished. It installs Homebrew, apps, stow links, macOS defaults, Claude settings, secrets from Lockshelf, the `~/Work` files from iCloud, the repos, agent-hub, and the Obsidian vault, in dependency order.
 
-2. Secrets. The owner does the login in kitty. You do the restore.
+2. Read the result: `./restore --list` and the end of `~/restore.log`. For each item that failed or was blocked:
+   - If it does not need a person, read its `cmd` in `restore.catalog.json`, run it yourself, and report the result.
+   - If it needs a password, a login, or a passphrase, open it for the owner in kitty (or Terminal.app) and wait:
 
-   Open this for the owner (Terminal.app if kitty is missing) and wait until they say it is done. They type the Lockshelf recovery passphrase from their password manager when asked:
+     ```sh
+     open -na kitty --args /bin/zsh -lc 'cd ~/dotfiles && ./restore -y; echo; echo "[done - press enter]"; read'
+     ```
 
-   ```sh
-   open -na kitty --args /bin/zsh -lc 'gh auth login; gh auth setup-git; lockshelf join "$(gh api user -q .login)/lockshelf-store"; echo; echo "[done - press enter]"; read'
-   ```
-
-   Then run `lockshelf restore` with no `--force`. Put the OpenRouter key back in Keychain the way catalog item `secrets` (group **Restore my stuff**) does. Read its `cmd` and run that part: the `lockshelf get OPENROUTER_API_KEY` value stays inside `security add-generic-password` (service `openrouter-api-key`). Also run the `chmod 700 ~/.ssh` and `chmod 600 ~/.ssh/id_*` lines from that same `cmd`. Or run `./restore` for the `secrets` item once `gh` and `lockshelf join` are done.
-
-3. Bring back the loose `~/Work` files. iCloud Drive must be signed in and synced.
-
-   ```sh
-   ~/dotfiles/bin/mac-backup pull
-   ```
-
-4. Clone personal repos, then pull again so files that live inside a repo can land.
-
-   ```sh
-   ~/dotfiles/bin/mac-repos --clone
-   ~/dotfiles/bin/mac-backup pull
-   ```
-
-5. agent-hub. Catalog item `agent-hub` (group **Restore my stuff**) requires the repos and secrets items. It runs `~/Work/Projects/agent-hub/install.sh`, then `hub doctor`:
-
-   ```sh
-   cd ~/Work/Projects/agent-hub && ./install.sh && ~/.local/bin/hub doctor
-   ```
-
-6. Obsidian vault. Run catalog item `vault` (group **Restore my stuff**). It clones `<gh-user>/obsidian-vault` to `~/Documents/Obsidian Vault`, then runs `git-crypt unlock` with `~/.config/vault/git-crypt.key`. Do not print the key.
-
-7. Run `./restore -y` once more so anything that was blocked can install. Report interactive items again and leave them.
+3. Check the pieces that depend on others, and run them yourself if they are missing:
+   - Secrets: `lockshelf restore` (no `--force`), then `chmod 700 ~/.ssh` and `chmod 600 ~/.ssh/id_*`.
+   - Loose `~/Work` files: `~/dotfiles/bin/mac-backup pull` (iCloud Drive must be signed in and synced).
+   - Repos: `~/dotfiles/bin/mac-repos --clone`, then `mac-backup pull` again so files inside repos land.
+   - agent-hub: `cd ~/Work/Projects/agent-hub && ./install.sh && ~/.local/bin/hub doctor`.
+   - Obsidian vault: catalog item `vault` (clone, then `git-crypt unlock` with `~/.config/vault/git-crypt.key`; never print the key).
 
 ## Verify
 
