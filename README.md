@@ -26,6 +26,23 @@ The items in **Restore my stuff** run in this order:
 
 If an item says *blocked*, run `./restore` again after the one it needs. The checklist ends with the manual steps: permissions, logins, and the App Store apps.
 
+### Or let an agent do it
+
+```sh
+xcode-select --install
+git clone https://github.com/yogeshvar/dotfiles ~/dotfiles
+curl -fsSL https://claude.ai/install.sh | bash
+cd ~/dotfiles && claude
+```
+
+Paste this prompt:
+
+```
+Restore this Mac by following AGENTS.md in this repo. Do every step you can yourself. When a step needs my passphrase or a login, open a kitty window for it and wait for me. Never print secret contents. At the end, give me the verification results and the list of manual steps left for me.
+```
+
+The agent stops and asks before anything that needs the Lockshelf recovery passphrase, a login, or would overwrite files.
+
 `./restore` is a terminal checklist (stdlib Python only). Tick what you want, and it installs one item at a time with a live log. Flags: `--dry-run` (full UI, nothing installed), `--list`, `-y`. What it offers lives in `restore.catalog.json`; `python3 -m unittest discover -s tests` checks it against the `Brewfile`. Existing config files are moved to `~/.dotfiles-backup/` before linking. Atuin history is local only and comes back empty.
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
