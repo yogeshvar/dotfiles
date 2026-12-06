@@ -24,7 +24,7 @@ const refresh = (dispatch) => {
 };
 
 export const className = css`
-  top: 24px;
+  top: 52px;
   right: 24px;
   width: 300px;
   padding: 14px 16px 12px;

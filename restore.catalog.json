@@ -1674,6 +1674,21 @@
    "default": true
   },
   {
+   "id": "agent-hub",
+   "group": "Restore my stuff",
+   "label": "agent-hub (grok-a / grok-b workers)",
+   "kind": "shell",
+   "desc": "Install agent-hub from ~/Work/Projects/agent-hub (install.sh: uv sync, links ~/.local/bin/hub, registers the agent-hub MCP server in Claude), then hub doctor. Its agents.toml and the Grok logins come back from Lockshelf.",
+   "cmd": "cd ~/Work/Projects/agent-hub && ./install.sh && ~/.local/bin/hub doctor",
+   "check": "test -x ~/.local/bin/hub",
+   "requires": [
+    "repos",
+    "secrets"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "vault",
    "group": "Restore my stuff",
    "label": "Obsidian vault",
@@ -1693,6 +1708,7 @@
   "Order on a fresh Mac: xcode-select --install; git clone https://github.com/yogeshvar/dotfiles ~/dotfiles; cd ~/dotfiles && ./restore. Items under 'Restore my stuff' need the Lockshelf recovery passphrase (keep it in your password manager); if one is blocked, run ./restore again after it.",
   "Before a reset, on the old Mac: the widget must say Safe to reset (or run mac-status --text). That means dotfiles and every personal repo pushed, secrets saved in Lockshelf (mac-secrets store), the vault synced, and mac-backup push done and uploaded to iCloud.",
   "Open Übersicht once: click Open (Gatekeeper), then Allow Documents access so the widget can read the vault",
+  "Calendar widget: the first time it loads, click Allow when macOS asks if Übersicht can see your calendars (or System Settings -> Privacy & Security -> Calendars -> Übersicht)",
   "Atuin history is local only (auto_sync is off) and comes back empty. Shell history in ~/.zsh_history is not backed up",
   "These apps are on this Mac and are not installed by ./restore: Google Chrome, Grok Bot, Hermes.app, DeepSeek Harness, Aseprite, IT THINKS!",
   "Run: vercel login",
