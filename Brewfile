@@ -152,3 +152,10 @@ brew "starship"      # zsh prompt
 brew "tag"           # Finder tags for yazi
 cask "hammerspoon"   # keyboard overlay (ctrl+alt+/)
 brew "tree-sitter-cli"  # nvim syntax parsers (nvim-treesitter main branch)
+brew "mas"             # Mac App Store CLI
+cask "google-chrome"
+cask "grok-bot"
+cask "hermes-desktop"  # Hermes.app
+cask "deepseek-harness"
+cask "tailscale-app"   # Tailscale menu bar app (the tailscale formula stays)
+mas "Amphetamine", id: 937984704

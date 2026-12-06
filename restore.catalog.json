@@ -707,6 +707,19 @@
    "default": true
   },
   {
+   "id": "brew:mas",
+   "group": "CLI tools",
+   "label": "mas",
+   "kind": "brew",
+   "name": "mas",
+   "desc": "Mac App Store CLI",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "cask:adguard",
    "group": "Apps",
    "label": "adguard",
@@ -982,6 +995,85 @@
    ],
    "interactive": false,
    "default": false
+  },
+  {
+   "id": "cask:google-chrome",
+   "group": "Apps",
+   "label": "google-chrome",
+   "kind": "cask",
+   "name": "google-chrome",
+   "desc": "Google Chrome",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:grok-bot",
+   "group": "Apps",
+   "label": "grok-bot",
+   "kind": "cask",
+   "name": "grok-bot",
+   "desc": "Grok Bot",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:hermes-desktop",
+   "group": "Apps",
+   "label": "hermes-desktop",
+   "kind": "cask",
+   "name": "hermes-desktop",
+   "desc": "Hermes desktop app (Hermes.app)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:deepseek-harness",
+   "group": "Apps",
+   "label": "deepseek-harness",
+   "kind": "cask",
+   "name": "deepseek-harness",
+   "desc": "DeepSeek Harness",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "cask:tailscale-app",
+   "group": "Apps",
+   "label": "tailscale-app",
+   "kind": "cask",
+   "name": "tailscale-app",
+   "desc": "Tailscale menu bar app (the tailscale formula stays the CLI)",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "mas:amphetamine",
+   "group": "Apps",
+   "label": "Amphetamine (App Store)",
+   "kind": "shell",
+   "desc": "Install Amphetamine from the Mac App Store with mas. Needs you signed in to the App Store app first.",
+   "cmd": "mas install 937984704",
+   "check": "test -d /Applications/Amphetamine.app",
+   "requires": [
+    "brew:mas"
+   ],
+   "interactive": false,
+   "default": true
   },
   {
    "id": "cask:font-hack-nerd-font",
@@ -1710,13 +1802,14 @@
   "Open Übersicht once: click Open (Gatekeeper), then Allow Documents access so the widget can read the vault",
   "Calendar widget: the first time it loads, click Allow when macOS asks if Übersicht can see your calendars (or System Settings -> Privacy & Security -> Calendars -> Übersicht)",
   "Atuin history is local only (auto_sync is off) and comes back empty. Shell history in ~/.zsh_history is not backed up",
-  "These apps are on this Mac and are not installed by ./restore: Google Chrome, Grok Bot, Hermes.app, DeepSeek Harness, Aseprite, IT THINKS!",
+  "These apps are on this Mac and are not installed by ./restore: Aseprite, IT THINKS!",
   "Run: vercel login",
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
   "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
   "Terminal apps: atuin import auto, gcalcli init, spotify_player authenticate, aerc (account wizard)",
-  "Install App Store / manual apps: Xcode, Amphetamine, WhatsApp, Steam, UTM, DBeaver, Firefox",
+  "Install App Store / manual apps: Xcode, WhatsApp, Steam, UTM, DBeaver, Firefox",
+  "Sign in to the App Store before ./restore so mas can install Amphetamine",
   "Sign in to Spotify / Discord / Telegram / Teams",
   "System Settings: grant Accessibility to kitty and Raycast; turn on Reduce Motion (Accessibility -> Display)",
   "Employer repos (SIT): sit-clone, after setting WORK_DIR in ~/.zshrc.local. Their .env files come back from Lockshelf",
