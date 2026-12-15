@@ -1681,6 +1681,17 @@
    "default": true
   },
   {
+   "id": "team-memory",
+   "group": "Dotfiles",
+   "label": "Shared Obsidian memory",
+   "kind": "shell",
+   "desc": "Link team-memory for Codex, Claude and Grok",
+   "cmd": "$HOME/dotfiles/bin/ai-sync",
+   "check": "for base in .agents .claude .grok; do test -s \"$HOME/$base/skills/team-memory/SKILL.md\" || exit 1; done",
+   "requires": ["claude-apply"],
+   "interactive": false
+  },
+  {
    "id": "claude-apply",
    "group": "Dotfiles",
    "label": "Claude settings",

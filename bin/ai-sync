@@ -1,0 +1,16 @@
+#!/bin/sh
+# Install shared team memory without replacing existing skills.
+set -eu
+src="$HOME/dotfiles/skills/team-memory"
+test -s "$src/SKILL.md"
+for base in .agents .claude .grok; do
+  dest="$HOME/$base/skills/team-memory"
+  mkdir -p "$HOME/$base/skills"
+  if [ -L "$dest" ] || [ -e "$dest" ]; then
+    [ "$dest" -ef "$src" ] || { echo "Existing skill differs: $dest" >&2; exit 1; }
+  else
+    ln -s "$src" "$dest"
+  fi
+  test -s "$dest/SKILL.md"
+done
+echo "Team memory linked for Codex, Claude and Grok."

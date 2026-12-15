@@ -224,6 +224,8 @@ def day_summaries(day):
         if not fm:
             continue
         meta = dict(re.findall(r"^(\w+):\s*(.*)$", fm[1], re.M))
+        if meta.get("source") == "codex":
+            continue  # Private team archive, excluded from public comic themes.
         try:
             if datetime.fromisoformat(meta.get("date", "")).date() != day:
                 continue

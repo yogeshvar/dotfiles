@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3
-"""vault-chats — summarize Claude Code and Grok chats into Obsidian notes.
+"""vault-chats — summarize Claude Code, Codex and Grok chats into Obsidian notes.
 
     vault-chats                 summarize finished sessions (at most 12 per run, newest first)
     vault-chats --dry-run       list what would be summarized
@@ -7,11 +7,12 @@
     vault-chats <file.jsonl>    summarize one session now (Claude .jsonl or Grok chat_history.jsonl)
     vault-chats --rename        give existing notes short file names (add --dry-run to preview)
 
-Runs every 30 min from launchd (com.user.chat-notes). A session counts as finished
+Runs nightly through vault-daily. A session counts as finished
 after 60 min without changes; if you resume it later its note is rebuilt in place.
 
   Claude:  ~/.claude/projects/*/<id>.jsonl        (skips scripted `claude -p` runs and scheduled tasks)
   Grok:    ~/.grok/sessions/<cwd>/<id>/chat_history.jsonl + summary.json
+  Codex:   ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl (interactive turns only)
 
 Notes go to <vault>/Chats/YYYY/MM/<2-4 word label>.md (the file name is the graph label,
 so it is kept short; the full title is in the note), a list in each day's daily note (Daily/), and a stub
@@ -190,13 +191,56 @@ def read_grok(path):
     return s
 
 
+def read_codex(path):
+    s = dict(source="codex", path=str(path), id=Path(path).stem, turns=[], files=set(),
+             cwd=None, start=None, end=None, title=None, skip="missing metadata")
+    question = answer = None
+    with open(path, errors="replace") as stream:
+        for line in stream:
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            kind = record.get("type")
+            p = record.get("payload") or {}
+            event = p.get("type")
+            if kind == "session_meta":
+                if p.get("source") not in ("cli", "vscode") or p.get("forked_from_id"):
+                    s["skip"] = "non-interactive or fork"
+                    return s
+                if p.get("cwd") and p.get("id"):
+                    s.update(cwd=p["cwd"], id=p["id"], skip=None)
+            elif kind == "event_msg" and event == "user_message":
+                question = clean_prompt(p.get("message") or "")
+                started = iso(record.get("timestamp"))
+                answer = None
+            elif kind == "event_msg" and event in ("turn_aborted", "task_started"):
+                question = answer = None
+            elif question and kind == "response_item" and event == "message" and p.get("role") == "assistant":
+                # Older rollouts have no phase. Keep only the last visible reply per turn.
+                if p.get("phase") in (None, "final_answer"):
+                    answer = "\n".join(x["text"] for x in p.get("content", [])
+                                       if x.get("type") == "output_text" and x.get("text"))
+            elif question and kind == "event_msg" and event == "task_complete":
+                answer = p.get("last_agent_message") or answer
+                if answer and started:
+                    s["start"] = s["start"] or started
+                    s["end"] = iso(record.get("timestamp")) or started
+                    s["turns"].extend([("You", question), ("Assistant", answer)])
+                question = answer = None
+    return s
+
+
 def read_session(path):
+    if Path(path).name.startswith("rollout-"):
+        return read_codex(path)
     return read_grok(path) if path.endswith("chat_history.jsonl") else read_claude(path)
 
 
 def candidates():
     files = glob.glob(str(HOME / ".claude/projects/*/*.jsonl"))
     files += glob.glob(str(HOME / ".grok/sessions/*/*/chat_history.jsonl"))
+    files += glob.glob(str(HOME / ".codex/sessions/*/*/*/rollout-*.jsonl"))
     return files
 
 
@@ -287,12 +331,12 @@ def haiku(prompt):
 
 
 def summarize(s, project, client):
-    prompt = PROMPT.format(source="Claude Code" if s["source"] == "claude" else "Grok",
+    prompt = PROMPT.format(source={"claude": "Claude Code", "grok": "Grok", "codex": "Codex"}[s["source"]],
                            project=project, chat=condense(s, client),
                            extra=CLIENT_RULES if client else "")
     code, out, err = haiku(prompt)
     if code != 0 or "## Summary" not in out:
-        raise RuntimeError((err or out or f"exit {code}").strip()[:300])
+        raise RuntimeError(f"summarizer failed or returned invalid notes (exit {code})")
     return mask(out, client)
 
 
@@ -495,7 +539,7 @@ def rename_all(state, dry):
         os.rename(t, new)
         set_short(new, short)
         v["note"] = str(new)
-    json.dump(state, open(STATE, "w"), indent=1)
+    STATE.write_text(json.dumps(state, indent=1))
     for day in {v["day"] for _, v in rows}:
         write_daily(state, day)
     print(f"renamed {len(plan)} notes")
@@ -512,12 +556,16 @@ def main():
     only = [a for a in args if a.endswith(".jsonl")]
 
     CACHE.mkdir(parents=True, exist_ok=True)
-    lock = open(CACHE / "lock", "w")
+    with open(CACHE / "lock", "w") as lock:
+        return run_locked(lock, args, dry, limit, only)
+
+
+def run_locked(lock, args, dry, limit, only):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         print("vault-chats is already running"); return
-    state = json.load(open(STATE)) if STATE.exists() else {"sessions": {}}
+    state = json.loads(STATE.read_text()) if STATE.exists() else {"sessions": {}}
     if "--rename" in args:
         return rename_all(state, dry)
     now = time.time()
@@ -572,12 +620,12 @@ def main():
         days.add(day)
         done += 1
         print(f"wrote {note.relative_to(VAULT)}")
-        json.dump(state, open(STATE, "w"), indent=1)          # save as we go
+        STATE.write_text(json.dumps(state, indent=1))          # save as we go
 
     if not dry:
         for day in days:
             write_daily(state, day)
-        json.dump(state, open(STATE, "w"), indent=1)
+        STATE.write_text(json.dumps(state, indent=1))
         if done or waiting or failed:
             print(f"{done} summarized, {waiting} waiting for the next run, {failed} failed")
         print(f"CHAT_NOTES done={done} waiting={waiting} failed={failed}")   # read by vault-daily
