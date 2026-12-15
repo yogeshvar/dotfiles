@@ -20,7 +20,10 @@ CFG = {
     "tmux": HOME / ".tmux.conf",
     "aerospace": HOME / ".config/aerospace/aerospace.toml",
     "yazi": HOME / ".config/yazi/keymap.toml",
-    "hammerspoon": [HOME / ".hammerspoon/init.lua", HOME / ".hammerspoon/twitch.lua"],
+    "hammerspoon": [HOME / ".hammerspoon/init.lua", HOME / ".hammerspoon/twitch.lua",
+                    HOME / ".hammerspoon/pip.lua", HOME / ".hammerspoon/youtube.lua",
+                    HOME / ".hammerspoon/power.lua", HOME / ".hammerspoon/wallpaper.lua",
+                    HOME / ".hammerspoon/herdr.lua"],
 }
 OUT = HOME / ".cache/keys/keys.json"
 
@@ -275,7 +278,81 @@ SHELL = [
 ]
 
 
+# ─── what's built (the "Built" tab): a short card of what you actually use ──────
+# Each item: (what you type or press, what it does, the script it needs or None).
+# Items whose script is gone are dropped; scripts that aren't on the card show up
+# in the footer as "new", so the card can't quietly go stale.
+DOT = HOME / "dotfiles"
+CARDS = [
+    ("Second brain", "~/Documents/Obsidian Vault", [
+        ("vault", "status at a glance", "vault"),
+        ("vault run", "do today's notes now", "vault"),
+        ("vault-spend 12 food", "log cash spent", "vault-spend"),
+        ("by itself", "notes 21:00 · git sync hourly", None),
+    ]),
+    ("This Mac", "~/dotfiles/bin", [
+        ("mac-status --text", "safe to reset?", "mac-status"),
+        ("mac-power", "battery and sleep", "mac-power"),
+        ("mac-power hogs", "what's draining it", "mac-power"),
+        ("mac-secrets store", "save secrets", "mac-secrets"),
+        ("mac-backup push", "copy loose files", "mac-backup"),
+    ]),
+    ("AI agents", "~/Work/Projects/agent-hub", [
+        ("agent-usage", "plan limits left", "agent-usage"),
+        ("buildme", "idle allowance → prototype", "buildme"),
+        ("grok-a · grok-b", "two Grok accounts", "grok-b"),
+        ("herdr", "agent panes (prefix ⌃B)", ""),
+        ("⌃⌥A · ⌃B ⌥T · herdr-team", "4-agent team workspace", "herdr-team"),
+        ("herdr-open codex", "agent in a new herdr pane", "herdr-open"),
+        ("⌃B ⌥C · ⌥X · ⌥A · ⌥B", "claude · codex · grok-a · grok-b", ""),
+        ("⌃B ⌥U", "usage popup in herdr", ""),
+        ("desktop, bottom right", "usage + hub jobs", "agent-status"),
+    ]),
+    ("Watch", "Hammerspoon + mpv", [
+        ("⌃⌥T · tw", "Twitch picker", "tw"),
+        ("⌃⌥Y · yt", "YouTube picker", "yt"),
+        ("val", "VALORANT esports", "val"),
+        ("⌃⌥P · ⌃⌥X", "overlay big/small · close", None),
+    ]),
+    ("Work", "kitty + tmux", [
+        ("p", "pick a project", "p"),
+        ("t", "tmux sessions", None),
+        ("sit-dev <repo>", "work layout", "sit-dev"),
+        ("⌥`", "drop-down terminal", None),
+    ]),
+    ("Look", "~/dotfiles", [
+        ("top bar", "workspaces · music · battery", None),
+        ("desktop", "Mac status left · agents right", None),
+        ("wallpaper", "Fuji follows the clock", None),
+        ("⌃⌥/", "this cheat sheet", None),
+    ]),
+]
+# Scripts that are fine to leave off the card (setup and helpers).
+QUIET = {"herdr-skills", "bins", "keys", "dev", "cal-events", "claude-apply", "claude-plugins", "sit-clone",
+         "mac-repos", "agent-status", "grok-a", "vault-chats", "vault-comic", "vault-daily",
+         "vault-money", "vault-sync"}
+built = {"cards": [], "new": []}
+
+
+def parse_built():
+    bindir = DOT / "bin"
+    scripts = {n for n in os.listdir(bindir) if not n.startswith(("_", "."))
+               and (bindir / n).is_file() and os.access(bindir / n, os.X_OK)}
+    used = set()
+    for title, where, items in CARDS:
+        rows = []
+        for what, does, needs in items:
+            if needs and needs not in scripts:
+                continue
+            used.add(needs)
+            rows.append({"what": what, "does": does})
+        if rows:
+            built["cards"].append({"title": title, "where": where, "items": rows})
+    built["new"] = sorted(scripts - used - QUIET)
+
+
 def main():
+    parse_built()
     parse_kitty()
     parse_tmux()
     for layer, combo, key, desc in TMUX_EXTRA:
@@ -289,9 +366,9 @@ def main():
         add("shell", "shell", combo, "", desc)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"entries": entries}, ensure_ascii=False, indent=1))
+    tmp.write_text(json.dumps({"entries": entries, "built": built}, ensure_ascii=False, indent=1))
     os.replace(tmp, OUT)
-    print(f"{len(entries)} keys → {OUT}")
+    print(f"{len(entries)} keys, {len(built['cards'])} cards → {OUT}")
 
 
 if __name__ == "__main__":

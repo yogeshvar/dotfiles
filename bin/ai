@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Shared Mac workspace commands."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+home = Path.home()
+root = home / "dotfiles"
+vault = home / "Documents/Obsidian Vault"
+flag = home / ".config/ai-team/grok-b.disabled"
+
+
+def checkpoints():
+    notes = []
+    for path in (vault / "AI/Active").glob("*/*.md"):
+        front = path.read_text().split("---", 2)
+        if len(front) == 3 and re.search(r"^status:\s*done\s*$", front[1], re.M):
+            continue
+        notes.append(path)
+    return sorted(notes, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def codex_via_nvm():
+    # zsh exposes a lazy function until the first Node command runs.
+    nvm = Path("/opt/homebrew/opt/nvm/nvm.sh")
+    if not nvm.is_file():
+        return False
+    try:
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c",
+             'source "$1" && command codex --version', "ai-doctor", str(nvm)],
+            env={**os.environ, "NVM_DIR": str(home / ".nvm")},
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def doctor():
+    checks = {name: bool(shutil.which(name)) for name in ("claude", "codex", "grok", "grok-a", "grok-b", "herdr")}
+    if not checks["codex"]:
+        checks["codex"] = codex_via_nvm()
+    checks["vault dashboard"] = (vault / "AI/Team.md").is_file()
+    checks["vault Git"] = (vault / ".git").exists()
+    core = (root / "ai/CORE.md").read_text().strip()
+    for agent, rules in [(".agents", ".codex/AGENTS.md"), (".claude", ".claude/CLAUDE.md"), (".grok", ".grok/AGENTS.md")]:
+        p = home / rules
+        checks[rules] = p.is_file() and core in p.read_text()
+        for name in ("team-memory", "herdr-team", "herdr", "asd-ste100", "shorts-pipeline"):
+            checks[agent + "/" + name] = (home / agent / "skills" / name / "SKILL.md").is_file()
+    for label, ok in checks.items():
+        print("OK  " if ok else "FAIL", label)
+    return int(not all(checks.values()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    commands.add_parser("grok-b").add_argument("mode", nargs="?", choices=["on", "off"])
+    commands.add_parser("resume").add_argument("project", nargs="?")
+    for cmd in ("doctor", "status", "sync", "count"):
+        commands.add_parser(cmd)
+    args = parser.parse_args()
+    if args.cmd == "sync":
+        return subprocess.call([root / "bin/ai-sync"])
+    if args.cmd == "doctor":
+        return doctor()
+    if args.cmd == "grok-b":
+        if args.mode == "off":
+            flag.parent.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+        elif args.mode == "on" and flag.exists():
+            flag.unlink()
+        print("Grok B is", "off" if flag.exists() else "on")
+        if args.mode:
+            print("New launches only. Reopen the team when ready to change the layout.")
+        return 0
+    notes = checkpoints()
+    if args.cmd == "count":
+        print(len(notes))
+        return 0
+    if args.cmd == "status":
+        print("Claude · Codex · Grok A" + (" · Grok B" if not flag.exists() else " · Grok B off"))
+        print(f"{len(notes)} open checkpoints")
+        for path in notes:
+            print(" ", path.parent.name, "·", path.stem)
+        return subprocess.call([root / "bin/agent-status", "--text"])
+    repo = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    project = args.project or Path(repo.stdout.strip() or Path.cwd()).name
+    slug = re.sub("[^a-z0-9]+", "-", project.lower()).strip("-")
+    matches = [p for p in notes if p.parent.name == slug]
+    if not matches:
+        print(f"No open checkpoint for {slug}. See ai status or AI/Team.md.")
+        return 1
+    print(matches[0])
+    print(matches[0].read_text())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

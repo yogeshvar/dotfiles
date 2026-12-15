@@ -1,0 +1,30 @@
+#!/bin/sh
+# herdr-open <command...> — open a new herdr pane next to the focused one and run <command> in it.
+#
+#   herdr-open codex        herdr-open grok-b        herdr-open claude --resume
+#
+# The pane is a normal login shell, so zsh functions (nvm-loaded claude/codex) and
+# ~/dotfiles/bin resolve, and if the agent quits its last words stay on screen.
+# Bound to prefix+alt+c/x/a/b in herdr/.config/herdr/config.toml.
+set -eu
+[ $# -gt 0 ] || { echo "usage: herdr-open <command...>" >&2; exit 2; }
+if [ "$1" = grok-b ]; then
+  if [ -f "$HOME/.config/ai-team/grok-b.disabled" ]; then echo "Grok B is off. Run ai grok-b on to enable it." >&2; exit 1; fi
+fi
+HERDR=${HERDR_BIN:-/opt/homebrew/bin/herdr}
+DIRECTION=${HERDR_OPEN_DIRECTION:-right}
+
+json_get() { /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["pane"]; print(d.get(sys.argv[1]) or "")' "$1"; }
+
+# The focused pane: herdr sets HERDR_PANE_ID inside panes; a keybinding may not, so ask.
+cur=$("$HERDR" pane current) || { printf 'herdr-open: herdr is not running\n' >&2; exit 1; }
+from=${HERDR_PANE_ID:-$(printf '%s' "$cur" | json_get pane_id)}
+cwd=$(printf '%s' "$cur" | json_get foreground_cwd)
+[ -n "$cwd" ] || cwd=$(printf '%s' "$cur" | json_get cwd)
+
+out=$("$HERDR" pane split "$from" --direction "$DIRECTION" ${cwd:+--cwd "$cwd"} --focus)
+pane=$(printf '%s' "$out" | json_get pane_id) || {
+  printf 'herdr-open: could not split a pane: %s\n' "$out" >&2
+  exit 1
+}
+"$HERDR" pane run "$pane" "$*" >/dev/null

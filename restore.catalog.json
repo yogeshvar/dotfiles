@@ -276,6 +276,19 @@
    "default": true
   },
   {
+   "id": "brew:herdr",
+   "group": "CLI tools",
+   "label": "herdr",
+   "kind": "brew",
+   "name": "herdr",
+   "desc": "Terminal workspace for coding agents: claude, codex, grok-a, grok-b side by side",
+   "requires": [
+    "homebrew"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "brew:streamlink",
    "group": "CLI tools",
    "label": "streamlink",
@@ -1293,11 +1306,11 @@
   {
    "id": "wallpaper",
    "group": "Dotfiles",
-   "label": "wallpaper (Dracula quiet night)",
+   "label": "wallpaper (Mt Fuji, follows the time of day)",
    "kind": "shell",
-   "desc": "Draws the Dracula Mt Fuji wallpaper for this screen size and sets it on every desktop",
-   "cmd": "~/dotfiles/wallpaper/make-wallpaper.py && osascript -e 'tell application \"System Events\" to tell every desktop to set picture to POSIX file \"'\"$HOME\"'/Pictures/wallpapers/dracula-quiet-night.png\"'",
-   "check": "test -f ~/Pictures/wallpapers/dracula-quiet-night.png",
+   "desc": "Draws the dawn, day, dusk and night Mt Fuji wallpapers and sets night on every desktop; Hammerspoon then switches them by the clock",
+   "cmd": "~/dotfiles/wallpaper/make-wallpaper.py --time all && osascript -e 'tell application \"System Events\" to tell every desktop to set picture to POSIX file \"'\"$HOME\"'/Pictures/wallpapers/fuji-night.png\"'",
+   "check": "test -f ~/Pictures/wallpapers/fuji-night.png",
    "requires": [
     "brew:uv"
    ],
@@ -1406,6 +1419,32 @@
    "default": true
   },
   {
+   "id": "stow:herdr",
+   "group": "Dotfiles",
+   "label": "herdr",
+   "kind": "stow",
+   "name": "herdr",
+   "desc": "herdr config (prefix+alt+c/x/a/b opens claude/codex/grok-a/grok-b, prefix+alt+u shows usage). Existing files are backed up first.",
+   "requires": [],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "herdr-skills",
+   "group": "Dotfiles",
+   "label": "herdr skills",
+   "kind": "shell",
+   "desc": "Give Claude, Codex, grok-a and grok-b the herdr and herdr-team skills so they can start, prompt and read each other in herdr panes",
+   "cmd": "$HOME/dotfiles/bin/herdr-skills",
+   "check": "test -s \"$HOME/.agents/skills/herdr/SKILL.md\" && test -L \"$HOME/.grok/skills/herdr-team\" && test -L \"$HOME/.claude/skills/herdr-team\"",
+   "requires": [
+    "brew:herdr",
+    "claude-apply"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
    "id": "stow:yazi",
    "group": "Dotfiles",
    "label": "yazi",
@@ -1495,6 +1534,20 @@
    "desc": "Global npm package",
    "cmd": "export NVM_DIR=\"$HOME/.nvm\"; . \"$(brew --prefix nvm)/nvm.sh\" && npm install -g @anthropic-ai/claude-code",
    "check": "export NVM_DIR=\"$HOME/.nvm\"; . \"$(brew --prefix nvm)/nvm.sh\" >/dev/null 2>&1 && npm ls -g --depth=0 2>/dev/null | grep -q \"@anthropic-ai/claude-code@\"",
+   "requires": [
+    "node"
+   ],
+   "interactive": false,
+   "default": true
+  },
+  {
+   "id": "npm:@openai/codex",
+   "group": "Dev tools",
+   "label": "@openai/codex",
+   "kind": "shell",
+   "desc": "OpenAI Codex CLI (agent-hub worker `codex`; sign in with `hub login codex`)",
+   "cmd": "export NVM_DIR=\"$HOME/.nvm\"; . \"$(brew --prefix nvm)/nvm.sh\" && npm install -g @openai/codex",
+   "check": "export NVM_DIR=\"$HOME/.nvm\"; . \"$(brew --prefix nvm)/nvm.sh\" >/dev/null 2>&1 && npm ls -g --depth=0 2>/dev/null | grep -q \"@openai/codex@\"",
    "requires": [
     "node"
    ],
@@ -1687,7 +1740,7 @@
    "kind": "shell",
    "desc": "Link team-memory for Codex, Claude and Grok",
    "cmd": "$HOME/dotfiles/bin/ai-sync",
-   "check": "for base in .agents .claude .grok; do test -s \"$HOME/$base/skills/team-memory/SKILL.md\" || exit 1; done",
+   "check": "for rules in .codex/AGENTS.md .claude/CLAUDE.md .grok/AGENTS.md; do grep -q 'BEGIN dotfiles team' \"$HOME/$rules\" || exit 1; done; for base in .agents .claude .grok; do test -s \"$HOME/$base/skills/team-memory/SKILL.md\" || exit 1; done",
    "requires": ["claude-apply"],
    "interactive": false
   },
@@ -1817,6 +1870,7 @@
   "Run: vercel login",
   "Open AeroSpace once and grant it Accessibility (System Settings -> Privacy & Security -> Accessibility)",
   "Give Hammerspoon Bluetooth access (System Settings -> Privacy & Security -> Bluetooth) so it can switch Bluetooth off during sleep",
+  "Give Hammerspoon Full Disk Access (System Settings -> Privacy & Security -> Full Disk Access) so the YouTube picker can refresh your login from Safari; then run `yt cookies` once in kitty",
   "Raycast: set hotkey to cmd+space, turn on Clipboard History (cmd+shift+v), add script dir ~/dotfiles/raycast",
   "Terminal apps: atuin import auto, gcalcli init, spotify_player authenticate, aerc (account wizard)",
   "Install App Store / manual apps: Xcode, WhatsApp, Steam, UTM, DBeaver, Firefox",

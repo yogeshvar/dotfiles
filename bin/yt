@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+#
+# yt — YouTube in the see-through PiP overlay (Hammerspoon, youtube.lua).
+#
+#   yt                 open the picker (same as ctrl+alt+y): opens on your Home feed
+#   yt home            your recommendations in fzf → overlay
+#   yt subs|later|liked|history    the other feeds of your account
+#   yt <link|id>       play it in the overlay (keeps t= start times and playlists)
+#   yt <search words>  search YouTube, pick with fzf, play in the overlay
+#   yt -m <...>        play in mpv instead (no ads)
+#   yt cookies         (re)export your YouTube login from Safari (run once from kitty)
+#
+# For scripts (youtube.lua): `yt feed <name>` and `yt find <words>` print
+# id<TAB>title<TAB>channel<TAB>duration<TAB>live_status, one video per line.
+#
+# Your account: feeds need your YouTube login. `yt cookies` copies it from the browser
+# you're signed in to (Safari; YT_BROWSER=chrome or chromium for another, which asks the
+# Keychain once)
+# into ~/.cache/yt/cookies.txt (private, never in git). It's redone by itself when it
+# is 3 days old or a feed comes back signed out. Reading Safari needs Full Disk Access
+# for whatever runs it: kitty has it; give it to Hammerspoon too.
+#
+# Overlay keys: ctrl+alt+space play/pause · ctrl+alt+, / . seek · ctrl+alt+[ / ] opacity
+# ctrl+alt+p expand · ctrl+alt+o corner · ctrl+alt+m mute · ctrl+alt+x close.
+
+set -euo pipefail
+export PATH="/opt/homebrew/bin:$PATH"   # also when started from qutebrowser/Raycast/Hammerspoon
+
+DIR="$HOME/.cache/yt"
+JAR="$DIR/cookies.txt"
+FIELDS="%(id)s	%(title)s	%(channel,uploader)s	%(duration_string)s	%(live_status)s"
+FEED_SIZE=40
+
+feed_url() {
+  case "$1" in
+    home)    echo ":ytrec" ;;
+    subs)    echo ":ytsubs" ;;
+    later)   echo ":ytwatchlater" ;;
+    liked)   echo ":ytfav" ;;
+    history) echo ":ythis" ;;
+    *) return 1 ;;
+  esac
+}
+
+private_dir() { (umask 077; mkdir -p "$DIR"); chmod 700 "$DIR"; }
+
+# Copy the YouTube login out of the browser into the jar. Prints nothing secret.
+cookies() {
+  private_dir
+  local browsers="${YT_BROWSER:-safari}" b tmp="$DIR/cookies.tmp" err=""
+  for b in $browsers; do
+    rm -f "$tmp"
+    # yt-dlp loads the browser's cookies and saves them to --cookies when it exits
+    if (umask 077; yt-dlp --cookies-from-browser "$b" --cookies "$tmp" --flat-playlist \
+          --playlist-end 1 --no-warnings --print id ":ytrec" >/dev/null 2>"$DIR/cookies.err") \
+       && grep -q $'\tLOGIN_INFO\t' "$tmp" 2>/dev/null; then
+      chmod 600 "$tmp"; mv -f "$tmp" "$JAR"; rm -f "$DIR/cookies.err"
+      echo "yt: signed in with your $b YouTube login" >&2
+      return 0
+    fi
+    if grep -qi "operation not permitted\|permission" "$DIR/cookies.err" 2>/dev/null; then
+      err="$err $b: can't read its cookies (give this app Full Disk Access);"
+    else
+      err="$err $b: not signed in to YouTube;"
+    fi
+  done
+  rm -f "$tmp" "$DIR/cookies.err"
+  echo "yt: no YouTube login found —$err" >&2
+  return 1
+}
+
+jar_fresh() { [[ -s "$JAR" ]] && [[ -n "$(find "$JAR" -mtime -3 2>/dev/null)" ]]; }
+
+# feed <name>: print the feed (and keep a copy for the picker to show at once)
+feed() {
+  local name="$1" url out
+  url=$(feed_url "$name") || { echo "yt: unknown feed '$name' (home, subs, later, liked, history)" >&2; return 2; }
+  jar_fresh || cookies || return 1
+  for attempt in 1 2; do
+    out=$(yt-dlp --cookies "$JAR" "$url" --flat-playlist --playlist-end "$FEED_SIZE" \
+            --no-warnings --print "$FIELDS" 2>/dev/null || true)
+    if [[ -n "$out" ]]; then
+      printf '%s\n' "$out"
+      printf '%s\n' "$out" > "$DIR/$name.tsv"
+      return 0
+    fi
+    [[ $attempt == 1 ]] && { cookies || return 1; }   # signed out? fetch the login again, once
+  done
+  echo "yt: the $name feed came back empty" >&2
+  return 1
+}
+
+find_videos() {
+  yt-dlp "ytsearch15:$*" --flat-playlist --no-warnings --print "$FIELDS" 2>/dev/null
+}
+
+fn=youtubePip
+if [[ "${1:-}" == "-m" ]]; then fn=youtubeMpv; shift; fi
+
+hs_call() {   # hs_call <lua function> <string argument>
+  # hand the argument over as a Lua long string, so quotes in it can't break out
+  [[ "$2" == *"]==]"* ]] && { echo "yt: can't pass that string" >&2; exit 1; }
+  /usr/bin/timeout 5 hs -q -c "$1([==[$2]==])" >/dev/null \
+    || { echo "yt: Hammerspoon didn't answer (is it running?)" >&2; exit 1; }
+}
+
+# TSV rows → fzf → play the pick
+pick_and_play() {
+  local pick
+  pick=$(awk -F'\t' '{ d = ($5 == "is_live") ? "● live" : ($4 == "NA" ? "" : $4);
+                       c = ($3 == "NA") ? "" : $3;
+                       printf "%s\t%s  ·  %s  ·  %s\n", $1, $2, c, d }' \
+    | fzf --delimiter='\t' --with-nth=2 --no-sort --layout=reverse --height=60% --prompt="$1 › ") || exit 0
+  hs_call "$fn" "${pick%%	*}"
+  echo "▶  ${pick#*	}"
+}
+
+case "${1:-}" in
+  "")       /usr/bin/timeout 5 hs -q -c "youtubePicker()" >/dev/null; exit 0 ;;
+  cookies)  cookies; exit ;;
+  feed)     feed "${2:-home}"; exit ;;
+  find)     shift; find_videos "$@"; exit ;;
+  home|subs|later|liked|history)
+            rows=$(feed "$1") || exit 1
+            printf '%s\n' "$rows" | pick_and_play "$1"; exit 0 ;;
+esac
+
+q="$*"
+if [[ "$q" =~ (youtube\.com|youtu\.be|^[A-Za-z0-9_-]{11}$) ]]; then
+  hs_call "$fn" "$q"
+  echo "▶  $q"
+  exit 0
+fi
+
+find_videos "$q" | pick_and_play "youtube"

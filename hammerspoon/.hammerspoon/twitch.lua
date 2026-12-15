@@ -2,19 +2,12 @@
 --
 -- Picker: type to filter favourites or any channel name.
 --   ⏎ mpv (ad-free) · ⇧⏎ overlay · ⌘⏎ IINA · ⌥⏎ mpv + chat
--- Overlay keys (only active while the overlay is open):
---   ctrl+alt+p        overlay: expand ↔ shrink back to its corner
---   ctrl+alt+[        overlay: more see-through
---   ctrl+alt+]        overlay: more solid
---   ctrl+alt+o        overlay: next corner
---   ctrl+alt+m        overlay: mute
---   ctrl+alt+x        overlay: close
 --   ctrl+alt+return   swap: overlay → full mpv, or the stream in mpv → overlay
+-- Overlay keys (size, opacity, corner, mute, close) are in pip.lua, shared with YouTube.
 -- Also: drag the overlay with the mouse. From a terminal: `tw -p <channel>`.
 --
 -- The overlay is an hs.webview (WebKit plays Twitch's HLS natively), which is what
--- makes real transparency possible. AeroSpace doesn't manage it, so it stays on
--- screen on every workspace. Twitch ads do play here; mpv filters them.
+-- makes real transparency possible. Twitch ads do play here; mpv filters them.
 
 local HOME = os.getenv("HOME")
 local TW = HOME .. "/dotfiles/bin/tw"
@@ -22,6 +15,8 @@ local PIP_HTML = HOME .. "/.hammerspoon/pip.html"
 local CURRENT = HOME .. "/.cache/tw/current"   -- written by `tw` when mpv starts
 local PIP_QUALITY = "720p60,720p30,720p,best"
 local PIP_QUALITY_BATTERY = "480p60,480p30,480p,best"   -- lighter stream when unplugged
+
+local pip = require("pip")
 
 local M = {}
 
@@ -56,39 +51,8 @@ local function twDetached(args)
   t:start()
 end
 
-local function jsString(s) return (string.format("%q", s or ""):gsub("\\\n", "\\n")) end
-
--- ─── overlay ──────────────────────────────────────────────────────────────────
-local pip = nil   -- { view, channel, corner, expanded, alpha, muted }
-local CORNERS = { "br", "bl", "tl", "tr" }
-local pipKeys = {}
-
-local function smallFrame(corner)
-  local s = hs.screen.mainScreen():frame()
-  local w = math.floor(s.w * 0.26)
-  local h = math.floor(w * 9 / 16)
-  local m = 16
-  local x = corner:sub(2, 2) == "l" and s.x + m or s.x + s.w - w - m
-  local y = corner:sub(1, 1) == "t" and s.y + m or s.y + s.h - h - m
-  return hs.geometry.rect(x, y, w, h)
-end
-
-local function bigFrame()
-  local s = hs.screen.mainScreen():frame()
-  local w = math.floor(s.w * 0.70)
-  local h = math.floor(w * 9 / 16)
-  if h > s.h * 0.85 then h = math.floor(s.h * 0.85); w = math.floor(h * 16 / 9) end
-  return hs.geometry.rect(s.x + (s.w - w) / 2, s.y + (s.h - h) / 2, w, h)
-end
-
-local function js(code)
-  if pip then pip.view:evaluateJavaScript(code) end
-end
-
-local function showInfo()
-  js(string.format("info(%s)", jsString(string.format("%s  ·  %d%%%s", pip.channel,
-    math.floor(pip.alpha * 100 + 0.5), pip.muted and "  ·  muted" or ""))))
-end
+-- ─── overlay (the window itself lives in pip.lua) ─────────────────────────────
+local pipChannel = nil   -- the channel the overlay is showing, while it shows Twitch
 
 local function streamUrl(channel, callback)
   local q = hs.battery.powerSource() == "Battery Power" and PIP_QUALITY_BATTERY or PIP_QUALITY
@@ -98,34 +62,19 @@ local function streamUrl(channel, callback)
   end)
 end
 
-local function setPipKeys(on)
-  for _, k in ipairs(pipKeys) do if on then k:enable() else k:disable() end end
+local function showingTwitch() return pip.isOpen("twitch") and pipChannel ~= nil end
+
+-- stream ended or the playlist token expired: get a fresh URL, or give up if offline
+local function onDead()
+  local ch = pipChannel
+  streamUrl(ch, function(url)
+    if not pip.isOpen("twitch") or pipChannel ~= ch then return end
+    if url then pip.js(string.format("setSrc(%s)", pip.jsString(url)))
+    else hs.alert.show(ch .. " went offline", 2); pip.close() end
+  end)
 end
 
-function M.closePip()
-  if not pip then return end
-  if pip.kicker then pip.kicker:stop() end
-  pip.view:delete()
-  pip = nil
-  setPipKeys(false)
-end
-
-local function onMessage(msg)
-  if not pip then return end
-  local body = msg.body or {}
-  if body.type == "drag" then
-    local f = pip.view:frame()
-    pip.view:topLeft({ x = f.x + body.dx, y = f.y + body.dy })
-  elseif body.type == "dead" then
-    -- stream ended or the playlist token expired: get a fresh URL, or give up if offline
-    local ch = pip.channel
-    streamUrl(ch, function(url)
-      if not pip or pip.channel ~= ch then return end
-      if url then js(string.format("setSrc(%s)", jsString(url)))
-      else hs.alert.show(ch .. " went offline", 2); M.closePip() end
-    end)
-  end
-end
+function M.closePip() if showingTwitch() then pip.close() end end
 
 function M.openPip(channel)
   channel = (channel or ""):lower():gsub("%s", "")
@@ -136,69 +85,16 @@ function M.openPip(channel)
     local page = readFile(PIP_HTML)
     if not page then hs.alert.show("missing " .. PIP_HTML, 2); return end
     page = page:gsub("__URL__", function() return url end)
-
-    if pip then
-      -- reuse the open overlay, keep its size, place and opacity
-      pip.channel = channel
-      pip.view:html(page)
-      showInfo()
-      return
-    end
-
-    local uc = hs.webview.usercontent.new("tw"):setCallback(onMessage)
-    local corner = "br"
-    local view = hs.webview.new(smallFrame(corner), {}, uc)
-      :windowStyle({ "borderless", "nonactivating" })
-      :level(hs.drawing.windowLevels.floating)
-      :behaviorAsLabels({ "canJoinAllSpaces", "stationary" })
-      :shadow(true)
-      :alpha(0.9)
-      :html(page)
-      :show()
-    pip = { view = view, channel = channel, corner = corner, expanded = false, alpha = 0.9, muted = false, uc = uc }
-    -- WebKit refuses autoplay-with-sound from the page, but play() sent from here is
-    -- allowed. Nudge it now and keep nudging, so a paused live stream resumes.
-    pip.kicker = hs.timer.doEvery(2, function() js("window.kick && kick()") end)
-    hs.timer.doAfter(0.7, function() js("window.kick && kick()") end)
-    setPipKeys(true)
-    hs.timer.doAfter(1, function() if pip then showInfo() end end)
+    pipChannel = channel
+    pip.open({ kind = "twitch", title = channel, html = page, kick = true, onDead = onDead })
   end)
-end
-
-function M.togglePipSize()
-  if not pip then return end
-  pip.expanded = not pip.expanded
-  pip.view:frame(pip.expanded and bigFrame() or smallFrame(pip.corner))
-end
-
-function M.nextCorner()
-  if not pip then return end
-  local i = 1
-  for n, c in ipairs(CORNERS) do if c == pip.corner then i = n end end
-  pip.corner = CORNERS[i % #CORNERS + 1]
-  pip.expanded = false
-  pip.view:frame(smallFrame(pip.corner))
-end
-
-function M.changeOpacity(delta)
-  if not pip then return end
-  pip.alpha = math.max(0.3, math.min(1.0, pip.alpha + delta))
-  pip.view:alpha(pip.alpha)
-  showInfo()
-end
-
-function M.toggleMute()
-  if not pip then return end
-  pip.muted = not pip.muted
-  js(string.format("setMuted(%s)", pip.muted and "true" or "false"))
-  showInfo()
 end
 
 -- overlay → mpv, or whatever mpv is playing → overlay
 function M.swap()
-  if pip then
-    local ch = pip.channel
-    M.closePip()
+  if showingTwitch() then
+    local ch = pipChannel
+    pip.close()
     twDetached({ ch })
     hs.alert.show("▶ " .. ch .. " (mpv)", 1)
     return
@@ -212,25 +108,19 @@ function M.swap()
 end
 
 local mods = { "ctrl", "alt" }
-pipKeys = {
-  hs.hotkey.new(mods, "p", M.togglePipSize),
-  hs.hotkey.new(mods, "[", function() M.changeOpacity(-0.15) end, nil, function() M.changeOpacity(-0.15) end),
-  hs.hotkey.new(mods, "]", function() M.changeOpacity(0.15) end, nil, function() M.changeOpacity(0.15) end),
-  hs.hotkey.new(mods, "o", M.nextCorner),
-  hs.hotkey.new(mods, "m", M.toggleMute),
-  hs.hotkey.new(mods, "x", M.closePip),
-}
 hs.hotkey.bind(mods, "return", M.swap)
 
 -- for `tw -p` and `hs -c` (deferred so the CLI call returns at once)
 function twitchPip(channel) hs.timer.doAfter(0, function() M.openPip(channel) end) end
 function twitchPipState()
-  if not pip then return nil end
-  return { channel = pip.channel, alpha = pip.view:alpha(), frame = pip.view:frame(), expanded = pip.expanded, corner = pip.corner }
+  if not showingTwitch() then return nil end
+  local s = pip.state()
+  s.channel = pipChannel
+  return s
 end
 function twitchPipEval(code, cb)
-  if not pip then if cb then cb(nil) end return end
-  pip.view:evaluateJavaScript(code, cb)
+  if not showingTwitch() then if cb then cb(nil) end return end
+  pip.js(code, cb)
 end
 
 -- ─── picker: ctrl+alt+t ───────────────────────────────────────────────────────

@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default;
+               -webkit-user-select: none; user-select: none; }
+  #player, iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; display: block; }
+  /* drag strip: the rest of the window belongs to YouTube's own controls */
+  #grip { position: fixed; left: 0; right: 0; top: 0; height: 22px; z-index: 2; cursor: grab;
+          background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); opacity: 0; transition: opacity .2s; }
+  #grip::after { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; margin-left: -18px;
+                 border-radius: 2px; background: rgba(255,255,255,.7); }
+  body:hover #grip { opacity: 1; }
+  #info { position: fixed; left: 10px; top: 28px; padding: 4px 9px; border-radius: 6px; z-index: 3;
+          font: 600 12px -apple-system, system-ui, sans-serif; color: #fff; max-width: calc(100% - 40px);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #info.flash { opacity: 1; }
+  #close { position: fixed; top: 6px; right: 6px; z-index: 4; width: 24px; height: 24px; border: 0; border-radius: 12px;
+           background: rgba(0,0,0,.7); color: #fff; font: 700 13px -apple-system, system-ui, sans-serif; cursor: pointer;
+           opacity: 0; transition: opacity .2s; }
+  body:hover #close { opacity: 1; }
+  #close:hover { background: #e5484d; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<div id="grip"></div>
+<div id="info"></div>
+<button id="close" title="close (ctrl+alt+x)">✕</button>
+<script>
+  const CFG = __CFG__;   // { id, list, start } filled in by youtube.lua
+  const info = document.getElementById("info");
+  const post = (m) => { try { window.webkit.messageHandlers.pip.postMessage(m); } catch (e) {} };
+
+  let flashTimer;
+  window.info = (text) => {
+    info.textContent = text;
+    info.classList.add("flash");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => info.classList.remove("flash"), 1500);
+  };
+
+  let player = null, wantPlaying = true;
+  window.onYouTubeIframeAPIReady = () => {
+    const vars = { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin };
+    if (CFG.start) vars.start = CFG.start;
+    if (CFG.list) { vars.list = CFG.list; vars.listType = "playlist"; }
+    player = new YT.Player("player", {
+      host: "https://www.youtube-nocookie.com",
+      videoId: CFG.id || undefined,
+      playerVars: vars,
+      events: {
+        onReady: () => { player.playVideo(); post({ type: "ready" }); },
+        onError: (e) => post({ type: "error", code: e.data }),
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) {
+            const d = player.getVideoData();
+            if (d && d.title) post({ type: "title", title: d.title });
+          }
+        },
+      },
+    });
+  };
+
+  // Hammerspoon calls these (hotkeys, and the autoplay nudge).
+  window.setMuted = (m) => { if (player) m ? player.mute() : player.unMute(); };
+  window.ytCmd = (cmd, arg) => {
+    if (!player || !player.getPlayerState) return;
+    if (cmd === "toggle") {
+      const playing = player.getPlayerState() === YT.PlayerState.PLAYING;
+      wantPlaying = !playing;
+      playing ? player.pauseVideo() : player.playVideo();
+      info(playing ? "paused" : "playing");
+    } else if (cmd === "seek") {
+      const t = Math.max(0, player.getCurrentTime() + arg);
+      player.seekTo(t, true);
+      const m = Math.floor(t / 60), s = Math.floor(t % 60);
+      info(`${m}:${String(s).padStart(2, "0")}`);
+    }
+  };
+  // WebKit may hold back autoplay until play is asked for from outside the page.
+  window.kick = () => {
+    if (!player || !player.getPlayerState || !wantPlaying) return;
+    const st = player.getPlayerState();
+    if (st === YT.PlayerState.UNSTARTED || st === YT.PlayerState.CUED) player.playVideo();
+  };
+  window.state = () => player && player.getPlayerState ? player.getPlayerState() : null;
+
+  // Drag the window by the strip at the top.
+  const grip = document.getElementById("grip");
+  let drag = null;
+  grip.addEventListener("mousedown", (e) => { drag = { x: e.screenX, y: e.screenY }; });
+  document.addEventListener("mouseup", () => { drag = null; });
+  document.addEventListener("mousemove", (e) => {
+    if (!drag || e.buttons !== 1) { drag = null; return; }
+    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+    if (dx || dy) { post({ type: "drag", dx, dy }); drag = { x: e.screenX, y: e.screenY }; }
+  });
+
+  const s = document.createElement("script");
+  s.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(s);
+  document.getElementById("close").addEventListener("click", (e) => { e.stopPropagation(); post({ type: "close" }); });
+  document.getElementById("close").addEventListener("mousedown", (e) => e.stopPropagation());
+</script>
+</body>
+</html>

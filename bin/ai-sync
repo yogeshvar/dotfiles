@@ -1,16 +1,33 @@
-#!/bin/sh
-# Install shared team memory without replacing existing skills.
-set -eu
-src="$HOME/dotfiles/skills/team-memory"
-test -s "$src/SKILL.md"
-for base in .agents .claude .grok; do
-  dest="$HOME/$base/skills/team-memory"
-  mkdir -p "$HOME/$base/skills"
-  if [ -L "$dest" ] || [ -e "$dest" ]; then
-    [ "$dest" -ef "$src" ] || { echo "Existing skill differs: $dest" >&2; exit 1; }
-  else
-    ln -s "$src" "$dest"
-  fi
-  test -s "$dest/SKILL.md"
-done
-echo "Team memory linked for Codex, Claude and Grok."
+#!/usr/bin/env python3
+"""Install shared rules and portable skills without replacing native configuration."""
+from pathlib import Path
+
+home = Path.home()
+root = home / "dotfiles"
+core = (root / "ai/CORE.md").read_text().strip()
+begin, end = "<!-- BEGIN dotfiles team -->", "<!-- END dotfiles team -->"
+block = f"{begin}\n{core}\n{end}"
+for base, filename in [(".agents", ".codex/AGENTS.md"), (".claude", ".claude/CLAUDE.md"), (".grok", ".grok/AGENTS.md")]:
+    path = home / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_text() if path.exists() else ""
+    if begin in old or end in old:
+        if old.count(begin) != 1 or old.count(end) != 1 or old.index(begin) > old.index(end):
+            raise SystemExit(f"Check team markers in {path}")
+        new = old.split(begin)[0] + block + old.split(end)[1]
+    else:
+        new = old + ("\n\n" if old else "") + block + "\n"
+    if old != new:
+        path.write_text(new)
+    skills = home / base / "skills"
+    skills.mkdir(parents=True, exist_ok=True)
+    for src in [root / "skills/team-memory", root / "skills/herdr-team",
+                root / "claude/.claude/skills/asd-ste100", root / "claude/.claude/skills/shorts-pipeline"]:
+        if not (src / "SKILL.md").is_file():
+            raise SystemExit(f"Missing skill: {src}")
+        dest = skills / src.name
+        if not dest.exists() and not dest.is_symlink():
+            dest.symlink_to(src)
+        elif dest.resolve() != src.resolve():
+            raise SystemExit(f"Existing skill differs: {dest}")
+print("Shared rules and skills ready for Claude, Codex and both Grok accounts.")

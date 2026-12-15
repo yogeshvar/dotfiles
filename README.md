@@ -79,6 +79,8 @@ Four layers, each with its own modifier, so they never collide:
 | tmux | `ctrl-a` (prefix) | sessions, panes, popups — `prefix ?` shows the cheat sheet |
 | Raycast | `cmd+space` | launch apps, clipboard history (`cmd+shift+v`) |
 
+**`ctrl+alt+/`** shows your keys on a picture of the keyboard (1–7 switch tools). **Press `8` for "Built"**: a short card of what you actually use (second brain, this Mac, AI agents, watching, work, look), set in `CARDS` in `bin/_internal/keys-gen`. A script that is removed drops off; a new one shows in the footer until you add it. Stays open until `esc`. Everything else: `bins`.
+
 **AeroSpace** (`aerospace/.config/aerospace/aerospace.toml`)
 
 | Key | Action |
@@ -103,15 +105,17 @@ Apps land on fixed workspaces: browsers (Chromium, Chrome, Safari, qutebrowser) 
 
 **kitty**: `cmd t/w` tab, `cmd 1–9` go to tab, `cmd enter`/`cmd d` split, `cmd shift e` open a URL by keyboard (hints), `cmd shift p/l/w` copy a path/line/word from the screen, `cmd f` fuzzy-search scrollback, `cmd shift o` last command's output, `cmd ,` edit config, `cmd r` reload. Left Option is Alt; right Option still types special characters.
 
-**tmux** (prefix `ctrl-a`): `|`/`-` split, `ctrl h/j/k/l` move between panes **and nvim splits** (no prefix), `g` lazygit, `y` yazi, `t` scratch shell, `b` btop, `f` switch session, `v` copy mode (vi keys, `y` copies to clipboard). Sessions auto-save and restore after reboot.
+**tmux** (prefix `ctrl-a`): `|`/`-` split, `ctrl h/j/k/l` move between panes **and nvim splits** (no prefix), `g` lazygit, `y` yazi, `t` scratch shell, `b` btop, `f` switch session, `v` copy mode (vi keys, `y` copies to clipboard). Sessions auto-save and restore after reboot. A new kitty window reopens the session you used last (tmux keeps its name in `~/.cache/tmux/last`); if that one is already open elsewhere, it takes the next most recent free session (`bin/_internal/kitty-tmux`).
 
 **Shell** (zsh, vi mode): `ctrl-r` history search (atuin), `ctrl-t` find file, `alt-c` cd into folder, `ctrl-space` accept suggestion, `Esc v` edit the command in nvim. `cd foo` jumps to any folder you've visited (zoxide). `t` pick/create a tmux session, `y` file manager, `lg` lazygit, `v` nvim, `agenda` calendar, `mail` aerc, `music` spotify_player, `wttr` weather, `help <cmd>` tldr.
 
-**Browser (qutebrowser)**: launch "qutebrowser" from Raycast. Vim keys: `o`/`O` open or search (`yt lofi`, `gh foo`, `tw tarik`), `f` click by hint, `J`/`K` tabs, `H`/`L` back/forward, `i` type into the page, `,m` play the page in mpv, `,c` Twitch chat. Full cheat sheet at the top of `qutebrowser/.qutebrowser/config.py`. Installed with `uv` because the Homebrew cask is disabled.
+**Browser (qutebrowser)**: launch "qutebrowser" from Raycast. Vim keys: `o`/`O` open or search (`yt lofi`, `gh foo`, `tw tarik`), `f` click by hint, `J`/`K` tabs, `H`/`L` back/forward, `i` type into the page, `,m` play the page in mpv, `,p` play it in the overlay, `,c` Twitch chat. Full cheat sheet at the top of `qutebrowser/.qutebrowser/config.py`. Installed with `uv` because the Homebrew cask is disabled.
 
 **Twitch**: `ctrl+alt+t` opens a picker (Hammerspoon) with your favourites and who's live; type any channel name. `⏎` mpv (ad-free) · `⇧⏎` overlay · `⌘⏎` IINA · `⌥⏎` mpv + chat. In a terminal: `tw` (fzf picker), `tw tarik`, `tw -p tarik` (overlay), `tw add <name>`, `tw edit`. Favourites live in `tw/.config/tw/channels`.
 
-The **overlay** is a see-through picture-in-picture player that floats above everything, on every workspace (`hammerspoon/.hammerspoon/twitch.lua` + `pip.html`). Drag it with the mouse. It plays Twitch's own stream, so ads show there; mpv skips them.
+**YouTube**: `ctrl+alt+y` opens a picker on **your own Home feed** (your account's recommendations, with thumbnails). Rows at the bottom switch to Subscriptions, Watch later, Liked and History; typing searches; a pasted link plays. `⏎` overlay · `⇧⏎` mpv (ad-free). In a terminal: `yt` (picker), `yt home` / `yt subs` / `yt later` (fzf), `yt <link>`, `yt lofi beats` (search), `yt -m <link>` (mpv). Start times (`t=1m30s`) and playlists carry over. Your login comes from Safari: run `yt cookies` once in kitty, and give Hammerspoon Full Disk Access so it can refresh it by itself. It's kept in `~/.cache/yt/cookies.txt` (private, not in git).
+
+The **overlay** is a see-through picture-in-picture player that floats above everything, on every workspace (`hammerspoon/.hammerspoon/pip.lua`; Twitch plays in `pip.html`, YouTube in `pip-youtube.html`). Übersicht can't do this: its widgets sit on the desktop, under every window. Drag Twitch anywhere, YouTube by its top edge (the rest is YouTube's own player: seek bar, captions, quality). Both play the site's own stream, so ads show there; mpv skips them.
 
 | Key | Overlay |
 |---|---|
@@ -119,7 +123,8 @@ The **overlay** is a see-through picture-in-picture player that floats above eve
 | `ctrl+alt+[` · `]` | less · more opaque (30–100%) |
 | `ctrl+alt+o` | next corner |
 | `ctrl+alt+m` · `ctrl+alt+x` | mute · close |
-| `ctrl+alt+return` | swap: overlay → full mpv, or what mpv is playing → overlay |
+| `ctrl+alt+space` · `,` · `.` | YouTube: play/pause · back 10s · forward 10s |
+| `ctrl+alt+return` | Twitch swap: overlay → full mpv, or what mpv is playing → overlay |
 
 ## Rice
 
@@ -131,7 +136,7 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - **AdGuard**: AdGuard's icon with a dot — green when blocking, red when paused, grey when AdGuard is closed. Checked every 10s (60s on battery) with a live DNS lookup of an ad domain (the real effect, not just the app's switch); click opens AdGuard.
 - **Windows**: 10px gaps so the wallpaper frames everything; 3px purple→pink gradient border on the focused window (JankyBorders).
 - **tmux**: minimal bar — session name, windows numbered in kanji, 待 while the `ctrl-a` prefix waits, 拡 when a pane is zoomed.
-- **Wallpaper**: `wallpaper/make-wallpaper.py` draws it (Mt Fuji, synthwave sun, 静かな夜) at any size: `wallpaper/make-wallpaper.py 3456 2234`.
+- **Wallpaper**: Mt Fuji with a synthwave sun, in four versions that follow the clock: dawn 静かな朝 (05–08), day 静かな昼 (08–17), dusk 静かな夕 (17–20), night 静かな夜 (20–05). `wallpaper/make-wallpaper.py --time all` draws them into `~/Pictures/wallpapers/fuji-<time>.png`; Hammerspoon (`wallpaper.lua`) checks on the hour, at wake and when a screen is plugged in, and only swaps when the version changes. A still picture costs next to no battery (live/video wallpapers are the ones that drain it). Try one from the Hammerspoon console: `wallpaper.apply("dawn")`; `wallpaper.apply()` goes back.
 - **macOS**: purple accent and highlight colour, and a Dracula mouse pointer (purple outline) — `macos/defaults.sh`.
 - **kitty tabs**: kanji numbers and rounded tabs, like tmux.
 - **nvim**: Fuji + 静かな夜 start screen (alpha-nvim) with f/r/g/e/c/q shortcuts.
@@ -170,6 +175,7 @@ The vault (`~/Documents/Obsidian Vault`, kept in a private GitHub repo) fills it
 - **Git** (`bin/vault-sync`, after the daily run and every hour): commit, pull --rebase, push. `Finance/` is encrypted with git-crypt, so GitHub only holds encrypted bytes. It refuses to sync if git-crypt isn't set up, and on a conflict it notifies you instead of forcing. Key: `~/.config/vault/git-crypt.key`; keep a copy in your password manager. On a new Mac: clone, then `git-crypt unlock <key>`.
 - **`vault`**: the status at a glance: next run, last push, anything unpushed, and a timeline of daily runs (●), pushed commits (↑) and local-only commits (○), with which folders changed. `vault log 14`, `vault run` (daily run now), `vault sync`, `vault open`.
 - **Daily comic** (`bin/vault-comic`): every evening after the 21:00 chats step, Claude writes a 3-panel strip for my GitHub profile about that day, from my AI-tool usage (Claude Code sessions, prompts, tokens, late nights, % of the weekly limit; Grok; opencode) and a few vague themes from the day's non-client chat notes, and Gemini draws it through OpenRouter. A privacy gate keeps secrets, client names, money, personal topics and `BLOCK_WORDS` out; only the strip and a usage line are pushed to the profile repo (`PROFILE_REPO`). Quiet days get no strip; after days off only the latest day is drawn. `vault-comic facts [day]` shows what it's allowed to know, `preview` / `redo` / `revert` for a bad day. The OpenRouter key lives in the Keychain (service `openrouter-api-key`) or `$OPENROUTER_API_KEY`.
+- **buildme** (`bin/buildme`): spends idle Claude and Grok allowance on a product prototype. Both Groks research ideas, Claude picks one, the Groks build rival versions, Claude chooses, and the other Grok tests it. Builds land in `~/Builds`; nothing is published until `buildme ship`. `buildme status | open | stop | resume`, and `buildme --dry-run` runs it all with fake agents. Needs agent-hub with `hub run --extra-arg`.
 - **Private settings**: client folders (`CLIENT_DIRS`, `CLIENT_LABEL`) the finance repo (`FINANCE_DIR`) and the profile repo clone (`PROFILE_REPO`, plus optional `BLOCK_WORDS`) live in `~/.config/second-brain/config`, which is not in this repo. Work-repo shortcuts (`WORK_DIR`, per-repo aliases for `sit-dev`) go in `~/.zshrc.local`.
 - **Jobs**: `launchd/install.sh` (re)installs `com.user.vault-daily` and `com.user.vault-sync` (`launchd/install.sh remove` to stop). Both start through Homebrew's Python, because macOS blocks bash and git from reading `~/Documents` in the background. Logs are in `~/.cache/<job>/log`.
 

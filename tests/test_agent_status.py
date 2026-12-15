@@ -49,6 +49,21 @@ class AgentStatusTests(unittest.TestCase):
         self.assertEqual(a["grok-a"]["slots"], 1)
         self.assertNotIn("worktree", d["hub"]["jobs"][0])
 
+    def test_switch_and_widget_count(self):
+        from pathlib import Path
+        home = Path(self.env["HOME"])
+        note = home / "Documents/Obsidian Vault/AI/Active/demo/work.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("---\nstatus: open\n---\n")
+        for enabled in (True, False):
+            if not enabled:
+                flag = home / ".config/ai-team/grok-b.disabled"
+                flag.parent.mkdir(parents=True)
+                flag.touch()
+            snap = json.loads(subprocess.check_output([AS], env=self.env))
+            self.assertEqual(snap["grok_b"], enabled)
+            self.assertEqual(snap["checkpoints"], 1)
+
     def test_usage_cached(self):
         self.run_as(); self.run_as()
         self.assertEqual(len(open(self.calls).read().split()), 1)

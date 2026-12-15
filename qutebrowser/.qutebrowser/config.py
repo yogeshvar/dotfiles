@@ -8,6 +8,7 @@
 #   i            insert mode (type into the page), Esc to leave   gi  focus first input
 #   ,m           play this page in mpv (Twitch goes through `tw`)   ,M  hint a link → mpv
 #   ,c           Twitch chat pop-out for this channel               ,r  reload config
+#   ,p           this page in the see-through PiP overlay (YouTube or Twitch)
 #   ,d           toggle dark mode for this site
 config.load_autoconfig(False)
 
@@ -16,6 +17,9 @@ HOME = os.path.expanduser("~")
 TW = f"{HOME}/dotfiles/bin/tw"
 PLAY = (f'case "$1" in *twitch.tv/*) exec "{TW}" "$1";; '
         f'*) exec /opt/homebrew/bin/mpv --force-window=immediate "$1";; esac')
+YT = f"{HOME}/dotfiles/bin/yt"
+PIP = (f'case "$1" in *twitch.tv/*) exec "{TW}" -p "$1";; '
+       f'*) exec "{YT}" "$1";; esac')
 
 # ─── look & feel ──────────────────────────────────────────────────────────────
 config.set("window.title_format", "{current_title}{perc}")
@@ -87,6 +91,7 @@ config.bind("<Ctrl-u>", "scroll-page 0 -0.5")
 config.bind("T", "cmd-set-text -s :tab-select")
 config.bind(",m", f"spawn --detach bash -c '{PLAY}' _ {{url}}")
 config.bind(",M", f"hint links spawn --detach bash -c '{PLAY}' _ {{hint-url}}")
+config.bind(",p", f"spawn --detach bash -c '{PIP}' _ {{url}}")
 config.bind(",c", "open -w https://www.twitch.tv/popout{url:path}/chat?darkpopout")
 config.bind(",d", "config-cycle -p -u *://{url:host}/* colors.webpage.darkmode.enabled false true ;; reload")
 config.bind(",r", "config-source")

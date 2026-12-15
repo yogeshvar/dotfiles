@@ -1,5 +1,5 @@
 // agent-status: AI agents island for Übersicht (bottom-right). Data: ~/dotfiles/bin/agent-status.
-// Plan usage for Claude / grok-a / grok-b (cached 5 min) and agent-hub workers + their last jobs.
+// Plan usage for Claude / grok-a / grok-b / Codex (cached 5 min) and agent-hub workers + their last jobs.
 import { css, run } from "uebersicht";
 
 const PATHS = "PATH=/opt/homebrew/bin:/usr/bin:/bin:$HOME/.local/bin:$HOME/dotfiles/bin:$PATH";
@@ -83,6 +83,9 @@ const Bar = ({ label, p, resets }) => (
   </div>
 );
 
+// the CLI to open for Sign in / Wake; codex signs in with its own subcommand
+const signIn = (name) => (name === "codex" ? "codex login" : name);
+
 const Account = ({ name, u }) => {
   if (!u) return null;
   if (u.status === "signed-out") {
@@ -90,7 +93,7 @@ const Account = ({ name, u }) => {
       <div className={row}>
         <span>{name}</span>
         <span><span style={{ color: C.red, marginRight: 6 }}>signed out</span>
-          <button className={btn(C.cyan)} onClick={() => inKitty(name)}>Sign in</button></span>
+          <button className={btn(C.cyan)} onClick={() => inKitty(signIn(name))}>Sign in</button></span>
       </div>
     );
   }
@@ -99,7 +102,7 @@ const Account = ({ name, u }) => {
       <div className={row} title={u.detail || ""}>
         <span>{name}</span>
         <span><span style={{ color: C.yellow, marginRight: 6 }}>idle</span>
-          <button className={btn(C.yellow)} onClick={() => inKitty(name)}>Wake</button></span>
+          <button className={btn(C.yellow)} onClick={() => inKitty(signIn(name))}>Wake</button></span>
       </div>
     );
   }
@@ -159,6 +162,7 @@ export const render = ({ output, error, refreshing }, dispatch) => {
       <div className={row} style={{ fontWeight: 700, cursor: "pointer" }} title="click to refresh usage now" onClick={() => refresh(dispatch)}>
         <span style={{ color: C.purple }}>❖ agents</span>
         <span className={dim}>
+          {d.checkpoints > 0 && <span>{d.checkpoints} open · </span>}
           {running > 0 && <span style={{ color: C.cyan }}>{running} running · </span>}
           {refreshing ? "refreshing…" : t}
         </span>
@@ -166,7 +170,8 @@ export const render = ({ output, error, refreshing }, dispatch) => {
       <div className={h}><span>usage</span></div>
       <Account name="claude" u={d.usage.claude} />
       <Account name="grok-a" u={d.usage["grok-a"]} />
-      <Account name="grok-b" u={d.usage["grok-b"]} />
+      {d.grok_b !== false && <Account name="grok-b" u={d.usage["grok-b"]} />}
+      <Account name="codex" u={d.usage.codex} />
       <div className={h}><span>hub</span>{!d.hub.found && <span style={{ color: C.red, textTransform: "none" }}>hub-jobs mod missing</span>}</div>
       <Workers agents={d.hub.agents} />
       <div style={{ marginTop: 6 }}><Jobs jobs={d.hub.jobs} /></div>

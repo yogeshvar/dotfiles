@@ -91,11 +91,11 @@ _cached_init pyenv pyenv init - --no-rehash zsh
 # nvm — lazy-loaded: sourced on first use of nvm/node/npm/npx to keep startup fast.
 export NVM_DIR="$HOME/.nvm"
 _load_nvm() {
-  unset -f nvm node npm npx corepack pnpm yarn claude quota-axi 2>/dev/null
+  unset -f nvm node npm npx corepack pnpm yarn claude codex quota-axi 2>/dev/null
   [ -s "/opt/homebrew/opt/nvm/nvm.sh" ] && \. "/opt/homebrew/opt/nvm/nvm.sh"
   [ -s "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm" ] && \. "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm"
 }
-for _cmd in nvm node npm npx corepack pnpm yarn claude quota-axi; do
+for _cmd in nvm node npm npx corepack pnpm yarn claude codex quota-axi; do
   eval "${_cmd}() { _load_nvm; ${_cmd} \"\$@\"; }"
 done
 unset _cmd
@@ -141,6 +141,16 @@ y() {
   cwd="$(command cat -- "$tmp")"
   [[ -n $cwd && $cwd != $PWD ]] && builtin cd -- "$cwd"
   rm -f -- "$tmp"
+}
+
+# herdr with no arguments opens the agent team (claude · codex · grok-a · grok-b) and closes
+# it when you leave: detach, quit, or close the window. `herdr <anything>` is the real CLI.
+herdr() {
+  if (( $# == 0 )) && [[ ${HERDR_ENV:-} != 1 ]]; then
+    "$HOME/dotfiles/bin/herdr-team" --attach
+  else
+    command herdr "$@"
+  fi
 }
 
 # t [name] — attach to a tmux session (fzf picker, or create one named after this folder)

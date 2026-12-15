@@ -1,0 +1,249 @@
+#!/opt/homebrew/bin/python3
+"""herdr-team — the four-agent workspace in herdr: claude, codex, grok-a, grok-b in a 2x2 grid.
+
+    herdr-team          focus the "team" workspace, or build it in ~/Work/Projects if there is none
+    herdr-team DIR      the team in DIR: build it, or move it there (refused while an agent works)
+    herdr-team --attach [DIR]  open herdr here on the team; close the team when you leave
+                        (detach, quit, or close the window). Plain `herdr` runs this.
+    herdr-team --close  close the team workspace (its four agents stop)
+    herdr-team --wait   first wait (up to 30 s) for herdr to start
+
+    ┌─────────┬─────────┐
+    │ claude  │ codex   │
+    ├─────────┼─────────┤
+    │ grok-a  │ grok-b  │
+    └─────────┴─────────┘
+
+Panes and agents are named after the agent, so `herdr agent prompt codex "..."` works and
+the herdr-team skill finds them. If the workspace exists and an agent in it has exited,
+that pane gets the agent started again; a pane you closed is left closed.
+Needs a running herdr. ctrl+alt+a (Hammerspoon) opens herdr on this workspace; inside herdr,
+prefix+alt+t brings it back.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+HERDR = os.environ.get("HERDR_BIN", "/opt/homebrew/bin/herdr")
+LABEL = "team"
+DEFAULT_DIR = os.environ.get("HERDR_TEAM_DIR", "~/Work/Projects")
+AGENTS = ("claude", "codex", "grok-a")
+if not os.path.isfile(os.path.expanduser("~/.config/ai-team/grok-b.disabled")):
+    AGENTS += ("grok-b",)   # top-left, top-right, bottom-left, bottom-right
+
+
+class HerdrError(Exception):
+    pass
+
+
+def herdr(*args: str) -> dict:
+    done = subprocess.run([HERDR, *args], capture_output=True, text=True)
+    text = (done.stdout or done.stderr).strip()
+    try:
+        reply = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        reply = {}
+    if done.returncode != 0 or "error" in reply:
+        message = (reply.get("error") or {}).get("message") if isinstance(reply.get("error"), dict) else None
+        raise HerdrError(message or text or f"herdr {' '.join(args)} failed")
+    return reply.get("result") or {}
+
+
+def team_workspace():
+    for ws in herdr("workspace", "list").get("workspaces", []):
+        if ws.get("label") == LABEL:
+            return ws
+    return None
+
+
+def start(pane: str, name: str) -> str:
+    """Run the agent in a shell pane, then name the agent once herdr detects it."""
+    herdr("pane", "run", pane, name)
+    deadline = time.monotonic() + 45      # shell start + agent start; herdr detects it after that
+    while True:
+        try:
+            herdr("agent", "get", pane)
+            break
+        except HerdrError:
+            if time.monotonic() > deadline:
+                return f"{name}: started, but herdr has not detected it yet"
+            time.sleep(0.5)
+    try:
+        herdr("agent", "wait", pane, "--until", "idle", "--until", "blocked", "--timeout", "60000")
+        herdr("agent", "rename", pane, name)
+    except HerdrError as exc:
+        return f"{name}: started, not named yet ({exc})"
+    status = herdr("agent", "get", pane).get("agent", {}).get("agent_status")
+    return f"{name}: waiting for you (first-run prompt?)" if status == "blocked" else f"{name}: ready"
+
+
+def build(cwd: str) -> list[str]:
+    created = herdr("workspace", "create", "--cwd", cwd, "--label", LABEL, "--focus")
+    top_left = created["root_pane"]["pane_id"]
+
+    def split(pane: str, direction: str) -> str:
+        return herdr("pane", "split", pane, "--direction", direction, "--cwd", cwd, "--no-focus")["pane"]["pane_id"]
+
+    top_right = split(top_left, "right")
+    bottom_left = split(top_left, "down")
+    bottom_right = split(top_right, "down") if "grok-b" in AGENTS else None
+    panes = dict(zip(AGENTS, (top_left, top_right, bottom_left, bottom_right)))
+    for name, pane in panes.items():
+        herdr("pane", "rename", pane, name)
+    with ThreadPoolExecutor(max_workers=len(panes)) as pool:
+        results = list(pool.map(lambda item: start(item[1], item[0]), panes.items()))
+    return results
+
+
+def repair(ws: dict) -> list[str]:
+    """Restart agents that exited in their named panes."""
+    herdr("workspace", "focus", ws["workspace_id"])
+    panes = [p for p in herdr("pane", "list").get("panes", []) if p.get("workspace_id") == ws["workspace_id"]]
+    agents = {a.get("pane_id") for a in herdr("agent", "list").get("agents", [])}
+    todo = []
+    for pane in panes:
+        name = pane.get("label") or pane.get("name")
+        if name in AGENTS and pane["pane_id"] not in agents:
+            todo.append((name, pane["pane_id"]))
+    if not todo:
+        return ["team workspace focused; all agents running"]
+    with ThreadPoolExecutor(max_workers=len(todo)) as pool:
+        return list(pool.map(lambda item: start(item[1], item[0]), todo))
+
+
+def team_panes(ws: dict) -> list[dict]:
+    return [p for p in herdr("pane", "list").get("panes", []) if p.get("workspace_id") == ws["workspace_id"]]
+
+
+def team_dir(ws: dict) -> str | None:
+    """The folder the team was built in: the claude pane's, else the first team pane's."""
+    panes = team_panes(ws)
+    named = [p for p in panes if (p.get("label") or p.get("name")) == "claude"] or panes
+    return named[0].get("cwd") if named else None
+
+
+def busy_agents(ws: dict) -> list[str]:
+    ids = {p["pane_id"] for p in team_panes(ws)}
+    return [
+        a.get("name") or a.get("agent") or a["pane_id"]
+        for a in herdr("agent", "list").get("agents", [])
+        if a.get("pane_id") in ids and a.get("agent_status") in ("working", "blocked")
+    ]
+
+
+def close_team() -> str:
+    ws = team_workspace()
+    if not ws:
+        return "no team workspace"
+    herdr("workspace", "close", ws["workspace_id"])
+    return "team workspace closed"
+
+
+def ensure(cwd: str, moving: bool) -> list[str]:
+    """Focus the team (restarting exited agents), build it, or move it to `cwd`."""
+    ws = team_workspace()
+    old = team_dir(ws) if ws else None
+    if ws and moving and os.path.realpath(old or "") != os.path.realpath(cwd):
+        busy = busy_agents(ws)
+        if busy:
+            raise HerdrError(
+                f"the team in {old} is busy ({', '.join(busy)}); "
+                "let it finish, or run `herdr-team --close` first"
+            )
+        herdr("workspace", "close", ws["workspace_id"])
+        return [f"moved the team from {old} to {cwd}"] + build(cwd)
+    return repair(ws) if ws else build(cwd)
+
+
+def wait_for_server(seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            herdr("workspace", "list")
+            return True
+        except HerdrError:
+            time.sleep(0.3)
+    return False
+
+
+def attach(cwd: str, moving: bool) -> int:
+    """Run the herdr client here; set up the team once the server is up; close the team on exit.
+
+    Exit covers detaching (prefix+q), quitting, and closing the terminal window (SIGHUP).
+    """
+    log = open(os.path.expanduser("~/.config/herdr/herdr-team.log"), "a")
+
+    def setup():
+        if not wait_for_server(30):
+            print("herdr did not start", file=log, flush=True)
+            return
+        try:
+            print("\n".join(ensure(cwd, moving)), file=log, flush=True)
+        except HerdrError as exc:
+            print(f"herdr-team: {exc}", file=log, flush=True)
+
+    # A handler, not SIG_IGN: the herdr client must still get the hangup and exit,
+    # and handlers (unlike SIG_IGN) are reset in the child.
+    signal.signal(signal.SIGHUP, lambda *_: None)
+    builder = threading.Thread(target=setup, daemon=True)
+    builder.start()
+    code = subprocess.call([HERDR])
+    builder.join(timeout=120)     # never close a team that is still being built: it would be left half-made
+    try:
+        print(close_team(), file=log, flush=True)
+    except HerdrError:
+        pass                      # server already stopped: nothing to close
+    return code
+
+
+def main(argv: list[str]) -> int:
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    flags = {arg for arg in argv if arg.startswith("--")}
+    argv = [arg for arg in argv if not arg.startswith("--")]
+    unknown = flags - {"--wait", "--close", "--attach"}
+    if unknown:
+        print(f"herdr-team: unknown option {sorted(unknown)[0]}", file=sys.stderr)
+        return 2
+    if "--close" in flags:
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        try:
+            print(close_team())
+        except HerdrError as exc:
+            print(f"herdr-team: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    # ~/Work/Projects: Claude trusts it; in ~ it asks again every session
+    cwd = os.path.abspath(os.path.expanduser(argv[0] if argv else DEFAULT_DIR))
+    moving = bool(argv)          # a folder named on the command line moves an existing team there
+    if not os.path.isdir(cwd):
+        print(f"herdr-team: no such folder: {cwd}", file=sys.stderr)
+        return 2
+    if "--attach" in flags:
+        if os.environ.get("HERDR_ENV") == "1":
+            print("herdr-team: already inside herdr; use `herdr-team` without --attach", file=sys.stderr)
+            return 2
+        return attach(cwd, moving)
+    if "--wait" in flags and not wait_for_server(30):
+        print("herdr-team: herdr did not start", file=sys.stderr)
+        return 1
+    try:
+        lines = ensure(cwd, moving)
+    except HerdrError as exc:
+        print(f"herdr-team: {exc}", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -29,9 +29,9 @@ def run_json(cmd, timeout=30):
 
 def usage(fresh=False):
     os.makedirs(CACHE, exist_ok=True)
-    cache = os.path.join(CACHE, "usage.json")
-    # a Grok login renewed (grok-a/grok-b ran, or Sign in/Wake was clicked) -> fetch again now
-    auth_files = glob.glob(os.path.join(HOME, ".grok", "auth*.json"))
+    cache = os.path.join(CACHE, "usage-no-b.json" if os.path.isfile(os.path.join(HOME, ".config/ai-team/grok-b.disabled")) else "usage.json")
+    # a Grok or Codex login renewed (grok-a/grok-b ran, codex login, or Sign in/Wake was clicked) -> fetch again now
+    auth_files = glob.glob(os.path.join(HOME, ".grok", "auth*.json")) + glob.glob(os.path.join(HOME, ".codex", "auth.json"))
     renewed = os.path.exists(cache) and any(os.path.getmtime(f) > os.path.getmtime(cache) for f in auth_files)
     if not fresh and not renewed and os.path.exists(cache) and time.time() - os.path.getmtime(cache) < USAGE_TTL:
         try:
@@ -90,6 +90,12 @@ def text(snap):
 
 def main():
     snap = {"at": int(time.time()), "usage": usage(fresh="--fresh" in sys.argv), "hub": hub()}
+    snap["grok_b"] = not os.path.isfile(os.path.join(HOME, ".config/ai-team/grok-b.disabled"))
+    if not snap["grok_b"]:
+        snap["usage"].pop("grok-b", None)
+        snap["hub"]["agents"] = [a for a in snap["hub"]["agents"] if a["name"] != "grok-b" or a["running"]]
+    notes = run_json([os.path.join(BIN, "ai"), "count"])
+    snap["checkpoints"] = notes if isinstance(notes, int) else None
     text(snap) if "--text" in sys.argv else print(json.dumps(snap))
 
 

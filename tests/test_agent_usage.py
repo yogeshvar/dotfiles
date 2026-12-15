@@ -140,6 +140,83 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(published["grok-a"]["email"], "a@example.com")
         self.assertEqual(published["grok-a"]["percent"], 12.0)
 
+    def test_expired_login_uses_worker_login_of_same_account(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as d:
+            files = {"mine": ("a@example.com", "2026-12-04T19:00:00Z", "old"),
+                     "w1": ("b@example.com", "2026-12-05T19:00:00Z", "wrong"),
+                     "w2": ("a@example.com", "2026-12-05T19:00:00Z", "right")}
+            for name, (email, expires, key) in files.items():
+                Path(d, name).write_text(json.dumps({"https://auth.x.ai::x": {
+                    "key": key, "email": email, "expires_at": expires, "refresh_token": "r", "auth_mode": "oidc"}}))
+            with mock.patch.object(agent_usage, "worker_auth_paths", return_value=[Path(d, "w1"), Path(d, "w2")]), \
+                 mock.patch.object(agent_usage, "http_json", return_value=(200, GROK_BODY)) as http:
+                row = agent_usage.load_grok("grok-a", NOW, Path(d, "mine"))
+                self.assertEqual(http.call_args[0][1]["authorization"], "Bearer right")
+                self.assertEqual(row["percent"], 12.0)
+            with mock.patch.object(agent_usage, "worker_auth_paths", return_value=[Path(d, "w1")]):
+                self.assertEqual(agent_usage.load_grok("grok-a", NOW, Path(d, "mine"))["status"], "expired")
+
+
+def codex_event(timestamp="2026-12-04T19:00:00Z", **limits):
+    return {"timestamp": timestamp, "type": "event_msg",
+            "payload": {"type": "token_count", "info": None, "rate_limits": limits}}
+
+
+class CodexTests(unittest.TestCase):
+    def test_resets_at_windows(self):
+        row = agent_usage.parse_codex_limits(codex_event(
+            primary={"used_percent": 20.0, "window_minutes": 300, "resets_at": 1796500800},
+            secondary={"used_percent": 41.5, "window_minutes": 10080, "resets_at": 1796900000},
+        ), NOW)
+        self.assertEqual(row["source"], "session-log")
+        self.assertEqual([m["label"] for m in row["meters"]], ["5h", "week"])
+        self.assertEqual(row["percent"], 41.5)
+        self.assertEqual(row["age_s"], 3600)
+
+    def test_resets_in_seconds_from_line_time(self):
+        row = agent_usage.parse_codex_limits(codex_event(
+            primary={"used_percent": 9, "window_minutes": 300, "resets_in_seconds": 7200}), NOW)
+        self.assertEqual(row["meters"][0]["resets_at"], "2026-12-04T21:00:00+00:00")
+        self.assertEqual(row["meters"][0]["percent"], 9.0)
+
+    def test_window_already_reset_reads_zero(self):
+        row = agent_usage.parse_codex_limits(codex_event(
+            primary={"used_percent": 80, "window_minutes": 300, "resets_in_seconds": 60}), NOW)
+        self.assertEqual(row["meters"][0]["percent"], 0.0)
+
+    def test_line_without_limits(self):
+        self.assertIsNone(agent_usage.parse_codex_limits({"payload": {"type": "token_count"}}, NOW))
+        self.assertIsNone(agent_usage.parse_codex_limits(codex_event(), NOW))
+
+    def test_load_codex(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            self.assertEqual(agent_usage.load_codex(NOW, home)["status"], "signed-out")
+            (home / "auth.json").write_text("{}")
+            self.assertIn("no usage", agent_usage.load_codex(NOW, home)["detail"])
+            day = home / "sessions" / "2026" / "12" / "04"
+            day.mkdir(parents=True)
+            newest = codex_event(primary={"used_percent": 33, "window_minutes": 300, "resets_in_seconds": 9000})
+            (day / "rollout-1.jsonl").write_text(
+                json.dumps(codex_event(primary={"used_percent": 1, "window_minutes": 300, "resets_in_seconds": 9000}))
+                + "\nnot json rate_limits\n" + json.dumps(newest) + "\n" + json.dumps({"type": "turn"}) + "\n")
+            row = agent_usage.load_codex(NOW, home)
+            self.assertEqual(row["status"], "ok")
+            self.assertEqual(row["meters"][0]["percent"], 33.0)
+            text = agent_usage.render({**{n: {"status": "error", "detail": "x"} for n in agent_usage.ACCOUNTS},
+                                       "codex": row}, UTC)
+            self.assertIn("codex   5h     33%", text)
+            self.assertIn("last codex turn, 1h old", text)
+
 
 if __name__ == "__main__":
     unittest.main()

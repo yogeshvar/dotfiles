@@ -11,6 +11,15 @@ Plain Node/Python scripts — no harness-specific machinery. Run every command f
 **Node:** use `node` from PATH when it is Node 22+. On the original Mac the shell's `node` is a broken nvm wrapper; use `/Users/mags/.nvm/versions/node/v24.22.0/bin/node` (put its folder on PATH).
 **First time on a machine:** `bash scripts/setup-vm.sh`, then `SETUP.md` for platform sign-in.
 
+## Stick Figure CS (series "cs") — the main line from 2026-12-28
+
+The channel is now mainly educational: one CS / AI / programming concept per Short, in the Lemo-Opuscar stick-explainer look. Skits, poems, clips and Claude Code are paused (skits 150-179 finish their schedule on Dec 27).
+- **Format:** say the technical term in the first sentence ("This is called triangle closing."); show how real apps do it as numbered steps (on-screen chips); end on a visual callback. **No "The lesson:" line.** Under 50 s, English, one ElevenLabs take.
+- **Sources first:** open the pages and quote them in `facts/NNN.md` before voicing; cut any claim you can't quote.
+- **Anonymous:** never mention where ideas come from (no school, course, repo or name).
+- **Make one:** `node scripts/new-short.mjs NNN cs slug "Title"` (also copies `lemo/_template/` to `lemo/NNN-slug/`) → write narration in `scripts/NNN.json` → `lint-script.mjs NNN` → `tts.mjs NNN` → edit `lemo/NNN-slug/film.js` (TERM, STEPS, drawScene, events; reference: `lemo/183-people-you-may-know/`) → stills with `~/lemo-opuscar/core/render/still.mjs` → `sh lemo/NNN-slug/build.sh` (writes `out/NNN-slug.mp4` and `out/NNN-en.srt`).
+- **Schedule:** one a day, 12 pm EST, private with `--publish-at`; calendar in `pipeline/ideas/cs-backlog.md`, times in `pipeline/yt-schedule-series.json`.
+
 ## Commands (`node scripts/pipeline.mjs <command>`)
 
 | Command | What it does |

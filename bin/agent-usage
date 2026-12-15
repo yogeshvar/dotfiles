@@ -1,10 +1,13 @@
 #!/opt/homebrew/bin/python3
-"""agent-usage — plan allowance for grok-a, grok-b, and Claude.
+"""agent-usage — plan allowance for grok-a, grok-b, Claude, and Codex.
 
 Reads the two Grok logins already on this Mac (~/.grok/auth.json and
 ~/.grok/auth-b.json) and the Claude login in the macOS keychain. Prints how
 much of each plan window is used. Does not start a model turn, refresh a
-token, or print one.
+token, or print one. If a Grok login here has expired, an agent-hub worker's
+login for the same account (~/.agents/grok-*) is used when that one is valid.
+Codex limits come from its own session logs (~/.codex/sessions): no token,
+no network. They are as fresh as the last codex turn.
 
     agent-usage           one screen, local reset times
     agent-usage --json    same numbers as JSON
@@ -13,6 +16,7 @@ token, or print one.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,7 +31,10 @@ CLAUDE_URL = "https://api.anthropic.com/api/oauth/usage"
 CLAUDE_USER_AGENT = "claude-code/2.1.331"
 KEYCHAIN_SERVICE = "Claude Code-credentials"
 STATUS_MAX_AGE_S = 15 * 60
-ACCOUNTS = ("grok-a", "grok-b", "claude")
+ACCOUNTS = ("grok-a", "grok-b", "claude", "codex")
+if (Path.home() / ".config/ai-team/grok-b.disabled").is_file():
+    ACCOUNTS = ("grok-a", "claude", "codex")
+CODEX_LOG_FILES = 5  # newest session logs searched for a rate-limit event
 
 CLAUDE_WINDOWS = (
     ("five_hour", "5h"),
@@ -37,14 +44,14 @@ CLAUDE_WINDOWS = (
 )
 
 HELP = """\
-agent-usage — plan allowance for grok-a, grok-b, and Claude
+agent-usage — plan allowance for grok-a, grok-b, Claude, and Codex
 
     agent-usage           print each window and when it resets
     agent-usage --json    print the same as JSON
 
 A row that cannot be read is shown on its own. The command exits 1 if any
 row failed. It does not refresh logins: run grok-a or grok-b if that row
-says signed out.
+says signed out, or `codex login` for Codex.
 """
 
 
@@ -55,6 +62,29 @@ def auth_path(name: str) -> Path:
     if name == "grok-b":
         return home / ".grok" / "auth-b.json"
     raise KeyError(name)
+
+
+def worker_auth_paths() -> list[Path]:
+    """Logins kept by the agent-hub workers. Their names need not match ours: hub's grok-a can be our grok-b."""
+    return sorted((Path.home() / ".agents").glob("grok-*/.grok/auth.json"))
+
+
+def read_login(path: Path, now: datetime):
+    try:
+        return pick_grok_login(json.loads(path.read_text()), now)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def same_account_login(login, now: datetime):
+    """A worker's unexpired login for the same account (matched by e-mail), or None."""
+    if not login or not login.get("email"):
+        return None
+    for path in worker_auth_paths():
+        other = read_login(path, now)
+        if other and not other["expired"] and other.get("email") == login["email"]:
+            return other
+    return None
 
 
 def statusline_path() -> Path:
@@ -271,7 +301,11 @@ def age_phrase(seconds: float) -> str:
     whole = int(seconds)
     if whole < 60:
         return f"{whole}s old"
-    return f"{whole // 60}m old"
+    if whole < 3600:
+        return f"{whole // 60}m old"
+    if whole < 86400:
+        return f"{whole // 3600}h old"
+    return f"{whole // 86400}d old"
 
 
 def _ident(name: str, email: str, email_width: int) -> str:
@@ -282,10 +316,11 @@ def _ident(name: str, email: str, email_width: int) -> str:
 
 
 def render(report: dict, tz) -> str:
-    email_width = max((len(report[name].get("email") or "") for name in ("grok-a", "grok-b")), default=0)
+    email_width = max((len(report[name].get("email") or "") for name in ("grok-a", "grok-b") if name in report), default=0)
     lines = []
     for name in ACCOUNTS:
-        lines.extend(_render_one(name, report[name], tz, email_width))
+        if name in report:
+            lines.extend(_render_one(name, report[name], tz, email_width))
     return "\n".join(lines) + "\n"
 
 
@@ -314,6 +349,8 @@ def _render_one(name: str, row: dict, tz, email_width: int) -> list[str]:
     note = ""
     if row.get("source") == "statusline":
         note = f"   status line, {age_phrase(row.get('age_s') or 0)}"
+    elif row.get("source") == "session-log" and row.get("age_s") is not None:
+        note = f"   last codex turn, {age_phrase(row['age_s'])}"
     lines = []
     for index, meter in enumerate(row.get("meters") or []):
         who = name if index == 0 else ""
@@ -332,8 +369,9 @@ def http_json(url: str, headers: dict, timeout: float = 15):
         return None, None
 
 
-def load_grok(name: str, now: datetime) -> dict:
-    path = auth_path(name)
+def load_grok(name: str, now: datetime, path: Path | None = None) -> dict:
+    """Usage for one login. `path` reads that auth file instead of the one `name` stands for."""
+    path = path or auth_path(name)
     signed_out = {"status": "signed-out", "detail": f"signed out - run {name}"}
     if not path.is_file():
         return signed_out
@@ -342,6 +380,8 @@ def load_grok(name: str, now: datetime) -> dict:
     except (OSError, json.JSONDecodeError):
         return {"status": "error", "detail": "unreadable auth file"}
     login = pick_grok_login(document, now)
+    if login and login["expired"]:
+        login = same_account_login(login, now) or login
     if login and login["expired"] and login.get("renewable"):
         # access tokens last ~11 h and grok renews them on its next run; this is idle, not signed out
         out = {"status": "expired", "detail": f"idle - renews on next {name} run"}
@@ -440,13 +480,121 @@ def _read_statusline(now: datetime):
     return parse_statusline(data, now)
 
 
+def codex_home() -> Path:
+    override = os.environ.get("CODEX_HOME")
+    return Path(override).expanduser() if override else Path.home() / ".codex"
+
+
+def codex_window_label(minutes) -> str:
+    minutes = number(minutes)
+    if minutes is None:
+        return "window"
+    if minutes == 300:
+        return "5h"
+    if minutes == 10080:
+        return "week"
+    if minutes % 1440 == 0:
+        return f"{int(minutes // 1440)}d"
+    return f"{int(minutes // 60)}h" if minutes >= 60 else f"{int(minutes)}m"
+
+
+def parse_codex_limits(event, now: datetime):
+    """Row from one session-log line whose payload carries rate_limits. None when it has none.
+
+    Each window has used_percent and window_minutes, and either resets_at (unix time)
+    or resets_in_seconds (counted from the line's timestamp). A window that has already
+    reset reads 0%.
+    """
+    if not isinstance(event, dict):
+        return None
+    payload = event.get("payload") if isinstance(event.get("payload"), dict) else event
+    limits = payload.get("rate_limits") if isinstance(payload, dict) else None
+    if not isinstance(limits, dict):
+        return None
+    written = parse_time(event.get("timestamp"))
+    meters = []
+    for key in ("primary", "secondary"):
+        window = limits.get(key)
+        if not isinstance(window, dict):
+            continue
+        percent = number(window.get("used_percent"))
+        if percent is None:
+            continue
+        resets = parse_time(window.get("resets_at"))
+        if resets is None and written is not None and number(window.get("resets_in_seconds")) is not None:
+            resets = datetime.fromtimestamp(written.timestamp() + number(window["resets_in_seconds"]), timezone.utc)
+        if resets is not None and resets <= now:
+            percent = 0.0
+        meters.append(
+            {
+                "label": codex_window_label(window.get("window_minutes")),
+                "percent": max(0.0, min(100.0, percent)),
+                "resets_at": resets.isoformat() if resets else None,
+            }
+        )
+    if not meters:
+        return None
+    week = next((meter for meter in meters if meter["label"] == "week"), meters[-1])
+    row = {
+        "status": "ok",
+        "source": "session-log",
+        "percent": week["percent"],
+        "resets_at": week["resets_at"],
+        "products": meters,
+        "meters": meters,
+    }
+    if written is not None:
+        row["age_s"] = max(0.0, (now - written).total_seconds())
+    return row
+
+
+def latest_codex_limits(home: Path, now: datetime):
+    """Newest rate-limit row in the newest session logs, or None."""
+    logs = sorted(
+        (home / "sessions").glob("**/rollout-*.jsonl"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for path in logs[:CODEX_LOG_FILES]:
+        try:
+            lines = path.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in reversed(lines):
+            if "rate_limits" not in line:
+                continue
+            try:
+                row = parse_codex_limits(json.loads(line), now)
+            except json.JSONDecodeError:
+                continue
+            if row:
+                return row
+    return None
+
+
+def load_codex(now: datetime, home: Path | None = None) -> dict:
+    home = home or codex_home()
+    if not (home / "auth.json").is_file():
+        return {"status": "signed-out", "detail": "signed out - run codex login"}
+    row = latest_codex_limits(home, now)
+    if row is None:
+        return {"status": "error", "detail": "no usage logged yet - run codex once"}
+    return row
+
+
 def collect(now: datetime | None = None) -> dict:
     moment = now or datetime.now(timezone.utc)
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         grok_a = pool.submit(load_grok, "grok-a", moment)
-        grok_b = pool.submit(load_grok, "grok-b", moment)
+        grok_b = pool.submit(load_grok, "grok-b", moment) if "grok-b" in ACCOUNTS else None
         claude = pool.submit(load_claude, moment)
-        return {"grok-a": grok_a.result(), "grok-b": grok_b.result(), "claude": claude.result()}
+        codex = pool.submit(load_codex, moment)
+        return {
+            "grok-a": grok_a.result(),
+            **({"grok-b": grok_b.result()} if grok_b else {}),
+            "claude": claude.result(),
+            "codex": codex.result(),
+        }
 
 
 def public_report(report: dict) -> dict:
@@ -467,7 +615,7 @@ def public_report(report: dict) -> dict:
             item["detail"] = row["detail"]
         if row.get("source"):
             item["source"] = row["source"]
-        if row.get("source") == "statusline":
+        if row.get("source") in ("statusline", "session-log") and row.get("age_s") is not None:
             item["age_s"] = int(row.get("age_s") or 0)
         out[name] = item
     return out

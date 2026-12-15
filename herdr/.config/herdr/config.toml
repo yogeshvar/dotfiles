@@ -1,0 +1,47 @@
+# herdr — terminal workspace for coding agents (https://herdr.dev). brew install herdr.
+# Prefix is ctrl+b (tmux uses ctrl-a, so they don't clash). prefix+? lists every binding.
+# Apply edits with: herdr server reload-config
+onboarding = false
+
+[theme]
+name = "dracula"
+
+# One agent per key, each in a new pane beside the focused one: prefix, then alt+letter.
+# bin/herdr-open splits a real login-shell pane and types the command into it, so zsh
+# functions (nvm-loaded claude/codex) resolve and an agent that quits leaves its error on screen.
+# Agents talk to each other through the herdr skill (~/.agents/skills/herdr): ask one to
+# "use herdr to have codex review this" and it starts, prompts, waits for, and reads the other pane.
+[[keys.command]]
+key = "prefix+alt+c"
+type = "shell"
+command = "$HOME/dotfiles/bin/herdr-open claude"
+
+[[keys.command]]
+key = "prefix+alt+x"
+type = "shell"
+command = "$HOME/dotfiles/bin/herdr-open codex"
+
+[[keys.command]]
+key = "prefix+alt+a"
+type = "shell"
+command = "$HOME/dotfiles/bin/herdr-open grok-a"
+
+[[keys.command]]
+key = "prefix+alt+b"
+type = "shell"
+command = "$HOME/dotfiles/bin/herdr-open grok-b"
+
+# The team workspace: claude · codex / grok-a · grok-b in a 2x2 grid (bin/herdr-team).
+# Builds it the first time, focuses it after that, and restarts any agent that exited.
+[[keys.command]]
+key = "prefix+alt+t"
+type = "shell"
+command = "$HOME/dotfiles/bin/herdr-team"
+
+# Plan limits for every account (same numbers as the desktop widget).
+[[keys.command]]
+key = "prefix+alt+u"
+type = "popup"
+command = "zsh -lc 'agent-usage; read -k1'"
+width = 90
+height = 14

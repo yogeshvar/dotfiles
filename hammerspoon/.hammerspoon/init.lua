@@ -1,6 +1,7 @@
 -- Hammerspoon: keyboard overlay that shows YOUR shortcuts on a picture of the keyboard.
 --   ctrl+alt+/   this cheat sheet (opens on the tab that fits the app in front)
---   1-7          switch tab: AeroSpace · kitty · tmux · yazi · nvim · shell · Hammerspoon
+--   1-8          switch tab: AeroSpace · kitty · tmux · yazi · nvim · shell · Hammerspoon · Built
+--                (Built = a short card of what you actually use; stays open until esc)
 --   esc          close
 --   ctrl+alt+t   Twitch picker: favourites + any channel
 -- Data comes from ~/.cache/keys/keys.json (built by ~/dotfiles/bin/_internal/keys-gen from the real configs).
@@ -11,7 +12,7 @@ local HOME = os.getenv("HOME")
 local KEYS_JSON = HOME .. "/.cache/keys/keys.json"
 local KEYS_GEN = HOME .. "/dotfiles/bin/_internal/keys-gen"
 local HTML = HOME .. "/.hammerspoon/overlay.html"
-local LAYERS = { "aerospace", "kitty", "tmux", "yazi", "nvim", "shell", "hammerspoon" }
+local LAYERS = { "aerospace", "kitty", "tmux", "yazi", "nvim", "shell", "hammerspoon", "built" }
 
 local function readFile(path)
   local f = io.open(path, "r")
@@ -32,7 +33,7 @@ local function regenerate(callback)
 end
 
 local overlay, modal = nil, hs.hotkey.modal.new()
-local AUTO_CLOSE = 10  -- seconds; switching tabs (1-6) restarts the countdown
+local AUTO_CLOSE = 10  -- seconds; switching tabs restarts the countdown (the Built tab stays open)
 local closeTimer = nil
 
 local function hide()
@@ -41,8 +42,9 @@ local function hide()
   modal:exit()
 end
 
-local function restartTimer()
-  if closeTimer then closeTimer:stop() end
+local function restartTimer(layer)
+  if closeTimer then closeTimer:stop(); closeTimer = nil end
+  if layer == "built" then return end   -- for reading: stays until esc
   closeTimer = hs.timer.doAfter(AUTO_CLOSE, hide)
 end
 
@@ -80,7 +82,7 @@ for i, name in ipairs(LAYERS) do
   modal:bind({}, tostring(i), function()
     if overlay then
       overlay:evaluateJavaScript(string.format("setLayer(%q)", name))
-      restartTimer()
+      restartTimer(name)
     end
   end)
 end
@@ -92,9 +94,12 @@ function toggleKeysOverlay()
 end
 hs.hotkey.bind({ "ctrl", "alt" }, "/", toggleKeysOverlay)
 
--- Twitch picker (ctrl+alt+t) and see-through overlay: see twitch.lua
+-- See-through PiP overlay (pip.lua), fed by Twitch (ctrl+alt+t) and YouTube (ctrl+alt+y)
 twitch = require("twitch")
+youtube = require("youtube")
 power = require("power")   -- battery-saving automations (power.lua)
+wallpaper = require("wallpaper")   -- Mt Fuji wallpaper that follows the time of day (wallpaper.lua)
+herdr = require("herdr")   -- ctrl+alt+a opens herdr; notifies when an agent is blocked or done (herdr.lua)
 
 -- Keep keys.json fresh: rebuild whenever one of the configs changes.
 local watched = {
@@ -103,6 +108,7 @@ local watched = {
   HOME .. "/dotfiles/aerospace/.config/aerospace/",
   HOME .. "/dotfiles/yazi/.config/yazi/",
   HOME .. "/dotfiles/hammerspoon/.hammerspoon/",
+  HOME .. "/dotfiles/bin/",   -- Built tab: spots new or removed scripts
 }
 watchers = {}
 for _, dir in ipairs(watched) do

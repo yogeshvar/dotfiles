@@ -1,0 +1,23 @@
+#!/bin/sh
+# herdr-skills — give every agent the skills to drive Herdr and work with each other.
+#
+#   herdr     official skill, written from the installed binary (`herdr --skill`), so it
+#             always matches this herdr version. Re-run after `brew upgrade herdr`.
+#   herdr-team  ~/dotfiles/skills/herdr-team: who is on the team and how to start each one.
+#
+# Both live in ~/.agents/skills (read by Codex; linked into Claude by claude-apply) and are
+# linked into ~/.claude/skills and ~/.grok/skills (grok-a and grok-b share ~/.grok).
+set -eu
+HERDR=${HERDR_BIN:-/opt/homebrew/bin/herdr}
+shared=$HOME/.agents/skills
+
+mkdir -p "$shared/herdr" "$HOME/.claude/skills" "$HOME/.grok/skills"
+"$HERDR" --skill > "$shared/herdr/SKILL.md.tmp"
+mv "$shared/herdr/SKILL.md.tmp" "$shared/herdr/SKILL.md"
+ln -sfn "$HOME/dotfiles/skills/herdr-team" "$shared/herdr-team"
+
+for name in herdr herdr-team; do
+  ln -sfn "../../.agents/skills/$name" "$HOME/.claude/skills/$name"
+  ln -sfn "../../.agents/skills/$name" "$HOME/.grok/skills/$name"
+done
+echo "herdr skills ready: $shared/herdr, $shared/herdr-team (linked for Claude and Grok)"

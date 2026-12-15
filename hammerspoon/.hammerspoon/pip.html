@@ -10,15 +10,21 @@
           font: 600 12px -apple-system, system-ui, sans-serif; color: #fff;
           background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity .25s; pointer-events: none; }
   body:hover #info, #info.flash { opacity: 1; }
+  #close { position: fixed; top: 6px; right: 6px; z-index: 4; width: 24px; height: 24px; border: 0; border-radius: 12px;
+           background: rgba(0,0,0,.7); color: #fff; font: 700 13px -apple-system, system-ui, sans-serif; cursor: pointer;
+           opacity: 0; transition: opacity .2s; }
+  body:hover #close { opacity: 1; }
+  #close:hover { background: #e5484d; }
 </style>
 </head>
 <body>
 <video id="v" autoplay playsinline src="__URL__"></video>
 <div id="info"></div>
+<button id="close" title="close (ctrl+alt+x)">✕</button>
 <script>
   const v = document.getElementById("v");
   const info = document.getElementById("info");
-  const post = (m) => { try { window.webkit.messageHandlers.tw.postMessage(m); } catch (e) {} };
+  const post = (m) => { try { window.webkit.messageHandlers.pip.postMessage(m); } catch (e) {} };
 
   let flashTimer;
   window.info = (text) => {
@@ -58,6 +64,8 @@
     const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
     if (dx || dy) { post({ type: "drag", dx, dy }); drag = { x: e.screenX, y: e.screenY }; }
   });
+  document.getElementById("close").addEventListener("click", (e) => { e.stopPropagation(); post({ type: "close" }); });
+  document.getElementById("close").addEventListener("mousedown", (e) => e.stopPropagation());
 </script>
 </body>
 </html>
