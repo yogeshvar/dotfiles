@@ -1,10 +1,10 @@
 #!/opt/homebrew/bin/python3
-"""agent-usage — plan allowance for grok-a, grok-b, Claude, and Codex.
+"""agent-usage — plan allowance for grok-a, grok-b, Claude (personal and work), and Codex.
 
 Reads the two Grok logins already on this Mac (~/.grok/auth.json and
-~/.grok/auth-b.json) and the Claude login in the macOS keychain. Prints how
-much of each plan window is used. Does not start a model turn, refresh a
-token, or print one. If a Grok login here has expired, an agent-hub worker's
+~/.grok/auth-b.json) and the two Claude logins in the macOS keychain (claude is
+personal, claude-sit is work). Prints how much of each plan window is used.
+Does not start a model turn, refresh a token, or print one. If a Grok login here has expired, an agent-hub worker's
 login for the same account (~/.agents/grok-*) is used when that one is valid.
 Codex limits come from its own session logs (~/.codex/sessions): no token,
 no network. They are as fresh as the last codex turn.
@@ -15,6 +15,7 @@ no network. They are as fresh as the last codex turn.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -30,10 +31,12 @@ GROK_URL = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
 CLAUDE_URL = "https://api.anthropic.com/api/oauth/usage"
 CLAUDE_USER_AGENT = "claude-code/2.1.331"
 KEYCHAIN_SERVICE = "Claude Code-credentials"
+# With CLAUDE_CONFIG_DIR set, Claude Code adds a hash of that path to the entry's name (see bin/claude-sit).
+WORK_KEYCHAIN_SERVICE = f"{KEYCHAIN_SERVICE}-{hashlib.sha256(str(Path.home() / '.claude-sit').encode()).hexdigest()[:8]}"
 STATUS_MAX_AGE_S = 15 * 60
-ACCOUNTS = ("grok-a", "grok-b", "claude", "codex")
+ACCOUNTS = ("grok-a", "grok-b", "claude", "claude-sit", "codex")
 if (Path.home() / ".config/ai-team/grok-b.disabled").is_file():
-    ACCOUNTS = ("grok-a", "claude", "codex")
+    ACCOUNTS = ("grok-a", "claude", "claude-sit", "codex")
 CODEX_LOG_FILES = 5  # newest session logs searched for a rate-limit event
 
 CLAUDE_WINDOWS = (
@@ -44,7 +47,7 @@ CLAUDE_WINDOWS = (
 )
 
 HELP = """\
-agent-usage — plan allowance for grok-a, grok-b, Claude, and Codex
+agent-usage — plan allowance for grok-a, grok-b, Claude (personal and work), and Codex
 
     agent-usage           print each window and when it resets
     agent-usage --json    print the same as JSON
@@ -309,7 +312,7 @@ def age_phrase(seconds: float) -> str:
 
 
 def _ident(name: str, email: str, email_width: int) -> str:
-    label = f"{name:<8}"
+    label = f"{name:<11}"
     if email_width:
         label += f"{email:<{email_width}} "
     return label
@@ -418,10 +421,10 @@ def load_grok(name: str, now: datetime, path: Path | None = None) -> dict:
     return parsed
 
 
-def keychain_claude_token(now: datetime):
+def keychain_claude_token(now: datetime, service: str = KEYCHAIN_SERVICE):
     try:
         completed = subprocess.run(
-            ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"],
+            ["security", "find-generic-password", "-s", service, "-w"],
             capture_output=True,
             text=True,
             timeout=60,
@@ -444,30 +447,53 @@ def keychain_claude_token(now: datetime):
     if not isinstance(token, str) or not token.strip():
         return None, "signed out"
     if expires is not None and expires <= now:
-        return None, "signed out"
+        return None, "expired" if oauth.get("refreshToken") else "signed out"
     return token.strip(), None
+
+
+def fetch_claude(token: str) -> tuple[dict | None, str | None]:
+    """(usage row, None) for one login, or (None, what went wrong)."""
+    code, body = http_json(
+        CLAUDE_URL,
+        {
+            "authorization": "Bearer " + token,
+            "anthropic-beta": "oauth-2025-04-20",
+            "user-agent": CLAUDE_USER_AGENT,
+            "accept": "application/json",
+        },
+    )
+    if code == 200 and isinstance(body, dict):
+        parsed = parse_claude_usage(body)
+        if parsed["status"] == "ok":
+            return parsed, None
+    return None, "signed out" if code in (401, 403) else ("unreachable" if code is None else f"http {code}")
 
 
 def load_claude(now: datetime) -> dict:
     token, problem = keychain_claude_token(now)
     if token:
-        code, body = http_json(
-            CLAUDE_URL,
-            {
-                "authorization": "Bearer " + token,
-                "anthropic-beta": "oauth-2025-04-20",
-                "user-agent": CLAUDE_USER_AGENT,
-                "accept": "application/json",
-            },
-        )
-        if code == 200 and isinstance(body, dict):
-            parsed = parse_claude_usage(body)
-            if parsed["status"] == "ok":
-                return parsed
-        problem = "signed out" if code in (401, 403) else ("unreachable" if code is None else f"http {code}")
+        row, problem = fetch_claude(token)
+        if row:
+            return row
+    if problem == "expired":
+        problem = "signed out"
     fallback = _read_statusline(now)
     if fallback:
         return fallback
+    return {"status": "error", "detail": problem or "unavailable"}
+
+
+def load_claude_work(now: datetime) -> dict:
+    """The claude-sit login. No status-line fallback: that file holds the personal account's numbers."""
+    token, problem = keychain_claude_token(now, WORK_KEYCHAIN_SERVICE)
+    if token:
+        row, problem = fetch_claude(token)
+        if row:
+            return row
+    if problem == "expired":  # access tokens last hours; Claude Code renews them on its next run
+        return {"status": "expired", "detail": "idle - renews on next claude-sit run"}
+    if problem == "signed out":
+        return {"status": "signed-out", "detail": "signed out - run claude-sit auth login"}
     return {"status": "error", "detail": problem or "unavailable"}
 
 
@@ -584,15 +610,17 @@ def load_codex(now: datetime, home: Path | None = None) -> dict:
 
 def collect(now: datetime | None = None) -> dict:
     moment = now or datetime.now(timezone.utc)
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         grok_a = pool.submit(load_grok, "grok-a", moment)
         grok_b = pool.submit(load_grok, "grok-b", moment) if "grok-b" in ACCOUNTS else None
         claude = pool.submit(load_claude, moment)
+        claude_work = pool.submit(load_claude_work, moment)
         codex = pool.submit(load_codex, moment)
         return {
             "grok-a": grok_a.result(),
             **({"grok-b": grok_b.result()} if grok_b else {}),
             "claude": claude.result(),
+            "claude-sit": claude_work.result(),
             "codex": codex.result(),
         }
 

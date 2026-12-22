@@ -258,6 +258,10 @@ func emitEvents(options: Options, now: Date, iso: ISO8601DateFormatter) {
     let start = Calendar.current.startOfDay(for: now)
     let end = now.addingTimeInterval(TimeInterval(options.hours) * 3600)
     let calendars = selectedCalendars(store, names: options.calendars)
+    // EventKit treats an empty list as "every calendar", so stop here instead.
+    if calendars.isEmpty && !options.calendars.isEmpty {
+        emitError("calendar not found: " + options.calendars.joined(separator: ", "))
+    }
     let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
     let events = store.events(matching: predicate)
         .filter { $0.endDate > now }

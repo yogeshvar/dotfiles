@@ -48,8 +48,8 @@ class TeamTests(unittest.TestCase):
                 self.assertEqual(len(calls), size - 1)
             usage = runpy.run_path(str(BIN / "agent-usage"))
             with patch.dict(usage["collect"].__globals__, load_grok=lambda name, now: {},
-                            load_claude=lambda now: {}, load_codex=lambda now: {}):
-                self.assertEqual(set(usage["collect"]()), set(team["AGENTS"]))
+                            load_claude=lambda now: {}, load_claude_work=lambda now: {}, load_codex=lambda now: {}):
+                self.assertEqual(set(usage["collect"]()), set(team["AGENTS"]) | {"claude-sit"})
             build = runpy.run_path(str(BIN / "buildme"))
             self.assertEqual("grok-b" in build["GROKS"], size == 4)
             if size == 3:

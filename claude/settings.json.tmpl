@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f '$HOME/.claude/skills/impeccable/scripts/impeccable' ] || '$HOME/.claude/skills/impeccable/scripts/impeccable' hook",
+            "command": "[ ! -f '__HOME__/.claude/skills/impeccable/scripts/impeccable' ] || '__HOME__/.claude/skills/impeccable/scripts/impeccable' hook",
             "timeout": 5,
             "statusMessage": "Preparing build session"
           }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f '$HOME/.claude/hooks/herdr-agent-state.sh' ] || bash '$HOME/.claude/hooks/herdr-agent-state.sh' session",
+            "command": "[ ! -f '__HOME__/.claude/hooks/herdr-agent-state.sh' ] || bash '__HOME__/.claude/hooks/herdr-agent-state.sh' session",
             "timeout": 10
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f '$HOME/.claude/skills/impeccable/scripts/impeccable' ] || '$HOME/.claude/skills/impeccable/scripts/impeccable' hook",
+            "command": "[ ! -f '__HOME__/.claude/skills/impeccable/scripts/impeccable' ] || '__HOME__/.claude/skills/impeccable/scripts/impeccable' hook",
             "timeout": 5,
             "statusMessage": "Checking UI changes"
           }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f '$HOME/.claude/skills/impeccable/scripts/impeccable' ] || '$HOME/.claude/skills/impeccable/scripts/impeccable' hook",
+            "command": "[ ! -f '__HOME__/.claude/skills/impeccable/scripts/impeccable' ] || '__HOME__/.claude/skills/impeccable/scripts/impeccable' hook",
             "timeout": 30,
             "statusMessage": "Design deep pass"
           }
@@ -49,21 +49,26 @@
       }
     ]
   },
-  "statusLine": {
-    "type": "command",
-    "command": "node '$HOME/.claude/plugins/marketplaces/alexgreensh-token-optimizer/skills/token-optimizer/scripts/statusline.js'"
-  },
+  "deniedMcpServers": [
+    {
+      "serverName": "claude.ai Microsoft 365"
+    },
+    {
+      "serverName": "claude.ai Vercel"
+    },
+    {
+      "serverName": "claude.ai Gmail"
+    },
+    {
+      "serverName": "claude.ai Google Drive"
+    }
+  ],
   "enabledPlugins": {
     "context-board@mod-claude": true,
     "hyperframes@hyperframes": true,
-    "mole@mole": true,
     "lemo-opuscar@lemolab": true,
-    "token-optimizer@alexgreensh-token-optimizer": true,
-    "minimalist-entrepreneur@minimalist-entrepreneur": false,
-    "claude-seo@agricidaniel-claude-seo": true,
-    "egm@egm": false,
     "finance@synced": false,
-    "witness@mod-claude": true
+    "cowork-plugin-management@synced": false
   },
   "extraKnownMarketplaces": {
     "mod-claude": {
@@ -78,52 +83,10 @@
         "repo": "heygen-com/hyperframes"
       }
     },
-    "mole": {
-      "source": {
-        "source": "github",
-        "repo": "tw93/mole"
-      }
-    },
     "lemolab": {
       "source": {
         "source": "github",
         "repo": "lemomo-ai/lemo-opuscar"
-      }
-    },
-    "alexgreensh-token-optimizer": {
-      "source": {
-        "source": "github",
-        "repo": "alexgreensh/token-optimizer"
-      }
-    },
-    "minimalist-entrepreneur": {
-      "source": {
-        "source": "github",
-        "repo": "slavingia/skills"
-      }
-    },
-    "agricidaniel-claude-seo": {
-      "source": {
-        "source": "github",
-        "repo": "AgriciDaniel/claude-seo"
-      }
-    },
-    "awesome-gamedev-agent-skills": {
-      "source": {
-        "source": "github",
-        "repo": "gamedev-skills/awesome-gamedev-agent-skills"
-      }
-    },
-    "pixel-plugin": {
-      "source": {
-        "source": "github",
-        "repo": "willibrandon/pixel-plugin"
-      }
-    },
-    "egm": {
-      "source": {
-        "source": "github",
-        "repo": "google/elephant-goldfish-model"
       }
     }
   },
@@ -137,5 +100,8 @@
       "Bash(terraform apply:*) under arogyanow/infrastructure/ \u2014 CLAUDE.md states this Terraform is not used operationally and must not be applied"
     ]
   },
-  "description": "Impeccable design detector: immediate-tier checks after Edit/Write on UI files, full-rule deep pass on Stop."
+  "description": "Impeccable design detector: immediate-tier checks after Edit/Write on UI files, full-rule deep pass on Stop.",
+  "skillOverrides": {
+    "android-widget-builder": "off"
+  }
 }

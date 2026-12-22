@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# claude-sit — Claude Code on the work (SIT) account.
+# Login, settings, history and memory live in ~/.claude-sit, apart from ~/.claude.
+#
+# First time:  claude-sit auth login
+# Use a private browser window so the sign-in is the work account.
+
+set -euo pipefail
+
+export CLAUDE_CONFIG_DIR="${HOME}/.claude-sit"
+# These would override the work login.
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+mkdir -p -m 700 "$CLAUDE_CONFIG_DIR"
+exec claude "$@"

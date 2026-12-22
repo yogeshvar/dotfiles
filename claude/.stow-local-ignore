@@ -16,3 +16,6 @@ _darcs
 ^/LICENSE.*
 ^/COPYING
 ^/settings.json.tmpl
+
+# Keep retired Claude extensions out of the live profile.
+^/archived(?:/|$)

@@ -201,7 +201,7 @@ const Reset = ({ rc, open, dispatch }) => {
         <span style={{ color: rc.safe ? C.green : C.red, fontWeight: 700 }}>
           {rc.safe ? "✓ safe to reset" : `✗ not safe to reset`}
         </span>
-        <span className={dim}>{rc.safe ? "" : `${rc.blockers.length} blocker${rc.blockers.length > 1 ? "s" : ""} ${open ? "▾" : "▸"}`}</span>
+        <span className={dim}>{rc.safe ? "" : `${rc.blockers.length + rc.warnings.length} blocker${rc.blockers.length + rc.warnings.length > 1 ? "s" : ""} ${open ? "▾" : "▸"}`}</span>
       </div>
       {open && rc.blockers.map((b) => <div key={b} style={{ color: C.fg, whiteSpace: "normal" }}>· {b}</div>)}
       {open && rc.warnings.map((w) => <div key={w} className={dim} style={{ whiteSpace: "normal" }}>· {w} (employer, not backed up)</div>)}

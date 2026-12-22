@@ -1,8 +1,13 @@
-// calendar: upcoming events island for Übersicht (top-right). Data: ~/dotfiles/bin/cal-events.
+// calendar: compact upcoming events island for Übersicht (top-right). Data: ~/dotfiles/bin/cal-events.
 import { css, run } from "uebersicht";
 
 const PATHS = "PATH=/opt/homebrew/bin:/usr/bin:/bin:$HOME/.local/bin:$HOME/dotfiles/bin:$PATH";
-export const command = `${PATHS} "$HOME/dotfiles/bin/cal-events" --hours 168 --calendar 'Maggie & Grams'`;
+export const command = `calendar=$(cat "$HOME/.config/cal-events/calendar" 2>/dev/null)
+if [ -n "$calendar" ]; then
+  ${PATHS} "$HOME/dotfiles/bin/cal-events" --hours 168 --calendar "$calendar"
+else
+  echo '{"error":"Set a calendar name in ~/.config/cal-events/calendar"}'
+fi`;
 export const refreshFrequency = 60 * 1000;
 
 const C = {
@@ -26,20 +31,15 @@ const refresh = (dispatch) => {
 export const className = css`
   top: 52px;
   right: 24px;
-  width: 300px;
-  padding: 14px 16px 12px;
+  width: 240px;
+  padding: 10px 14px;
   border-radius: 14px;
   background: ${C.bg};
   border: 1px solid rgba(189,147,249,0.33);
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
   color: ${C.fg};
-  font: 12px/1.45 "SF Mono", "JetBrainsMono Nerd Font", Menlo, monospace;
+  font: 11px/1.45 "SF Mono", "JetBrainsMono Nerd Font", Menlo, monospace;
   -webkit-backdrop-filter: blur(18px);
-`;
-const h = css`
-  display: flex; justify-content: space-between; align-items: center;
-  margin: 12px 0 5px; color: ${C.purple}; font-weight: 600;
-  letter-spacing: 0.08em; text-transform: uppercase; font-size: 10.5px;
 `;
 const row = css`display: flex; justify-content: space-between; align-items: center; gap: 8px; white-space: nowrap;`;
 const dim = css`color: ${C.dim};`;
@@ -49,37 +49,34 @@ const btn = (color) => css`
   &:hover { background: ${color}; color: #282a36; }
 `;
 
+const SHOWN = 5;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const JOIN = /meet\.google\.com|zoom\.us|teams\.microsoft\.com/i;
 
+const hm = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}`;
+
 const clockParts = (d) => {
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  const ss = String(d.getSeconds()).padStart(2, "0");
   return {
-    hm: `${hh}:${mm}`,
-    sec: `:${ss}`,
-    date: `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`,
+    hm: hm(d),
+    date: `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`,
   };
 };
 
-if (typeof window !== "undefined" && !window.__calClock) {
+if (typeof window !== "undefined") {
+  clearInterval(window.__calClock); // an edited widget reloads in the same page: replace the old timer
   window.__calClock = setInterval(() => {
     try {
       const t = document.getElementById("cal-time");
-      const sec = document.getElementById("cal-sec");
       const date = document.getElementById("cal-date");
       const c = clockParts(new Date());
       if (t) t.textContent = c.hm;
-      if (sec) sec.textContent = c.sec;
       if (date) date.textContent = c.date;
     } catch (e) { /* clock tick must not break the widget */ }
   }, 1000);
 }
 
 const dayKey = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 const parseDate = (iso, allDay) => {
   if (!iso) return null;
@@ -110,7 +107,6 @@ const openUrl = (url) => {
 const classify = (events, now) => {
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayK = dayKey(todayStart);
-  const tomorrowK = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   const nowMs = now.getTime();
   const items = [];
   for (const raw of events) {
@@ -128,10 +124,8 @@ const classify = (events, now) => {
     if (sk <= todayK) {
       if (sk < todayK && (!end || end.getTime() <= todayStart.getTime())) continue;
       group = "Today";
-    } else if (sk === tomorrowK) {
-      group = "Tomorrow";
     } else {
-      group = `${WEEKDAYS[start.getDay()]} ${start.getDate()} ${MONTHS[start.getMonth()].slice(0, 3)}`;
+      group = `${WEEKDAYS[start.getDay()].slice(0, 3)} ${start.getDate()}`;
     }
     items.push({
       title: raw.title ? String(raw.title) : "Untitled",
@@ -145,10 +139,10 @@ const classify = (events, now) => {
     });
   }
   items.sort((a, b) => a.start.getTime() - b.start.getTime());
-  return items.slice(0, 8);
+  return items;
 };
 
-const EventRow = ({ ev, nowMs }) => {
+const EventRow = ({ ev, day, nowMs }) => {
   try {
     const startMs = ev.start.getTime();
     const endMs = ev.end ? ev.end.getTime() : NaN;
@@ -156,18 +150,19 @@ const EventRow = ({ ev, nowMs }) => {
     const frac = inProgress && endMs > startMs ? Math.min(1, Math.max(0, (nowMs - startMs) / (endMs - startMs))) : 0;
     const soonText = !inProgress ? soonLabel(startMs, nowMs) : "";
     const color = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(ev.color || "") ? ev.color : C.purple;
-    const when = ev.allDay ? "all day" : (ev.end ? `${hm(ev.start)}–${hm(ev.end)}` : hm(ev.start));
+    const when = ev.allDay ? "all day" : hm(ev.start);
+    const full = ev.allDay || !ev.end ? when : `${when}–${hm(ev.end)}`;
     const join = !!(ev.url && JOIN.test(ev.url));
     return (
-      <div style={{ marginBottom: 4 }}>
+      <div style={{ marginTop: day ? 5 : 1 }}>
         <div
           className={row}
-          title={ev.location || ev.title}
+          title={[ev.title, full, ev.location].filter(Boolean).join(" · ")}
           style={{ cursor: ev.url ? "pointer" : "default" }}
           onClick={ev.url ? () => openUrl(ev.url) : undefined}
         >
-          <span style={{ width: 3, height: 14, borderRadius: 2, background: color, flex: "none" }} />
-          <span className={dim} style={{ width: 84, flex: "none" }}>{when}</span>
+          <span style={{ width: 42, flex: "none", color: day === "Today" ? C.purple : C.dim }}>{day}</span>
+          <span className={dim} style={{ width: ev.allDay ? "auto" : 56, flex: "none", textAlign: "right" }}>{when}</span>
           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{ev.title}</span>
           {inProgress ? <span style={{ color: C.green, flex: "none" }}>now</span> : null}
           {!inProgress && soonText ? <span style={{ color: C.cyan, flex: "none" }}>{soonText}</span> : null}
@@ -215,16 +210,15 @@ const eventsBody = (state) => {
   if (data.error) return <div className={dim} style={{ whiteSpace: "normal" }}>{String(data.error)}</div>;
   const items = classify(Array.isArray(data.events) ? data.events : [], new Date());
   if (!items.length) return <div className={dim}>Nothing in the next 7 days</div>;
-  const groups = [...new Set(items.map((ev) => ev.group))]
-    .map((name) => ({ name, rows: items.filter((ev) => ev.group === name) }));
+  // "+1 more" would take the same line as the event itself
+  const shown = items.length === SHOWN + 1 ? items : items.slice(0, SHOWN);
+  const more = items.length - shown.length;
   return (
     <div>
-      {groups.map((g) => (
-        <div key={g.name}>
-          <div className={dim} style={{ fontSize: 10, margin: "8px 0 3px", letterSpacing: "0.06em" }}>{g.name}</div>
-          {g.rows.map((ev, i) => <EventRow key={`${g.name}-${i}`} ev={ev} nowMs={Date.now()} />)}
-        </div>
+      {shown.map((ev, i) => (
+        <EventRow key={i} ev={ev} day={i && shown[i - 1].group === ev.group ? "" : ev.group} nowMs={Date.now()} />
       ))}
+      {more > 0 ? <div className={dim} style={{ marginTop: 5 }}>+{more} more</div> : null}
     </div>
   );
 };
@@ -241,14 +235,9 @@ export const render = (state, dispatch) => {
     }
     return (
       <div>
-        <div style={{ display: "flex", alignItems: "baseline" }}>
-          <span id="cal-time" style={{ fontSize: 34, lineHeight: 1.05, fontWeight: 600, color: C.fg }}>{clock.hm}</span>
-          <span id="cal-sec" style={{ fontSize: 16, lineHeight: 1, fontWeight: 500, color: C.dim }}>{clock.sec}</span>
-        </div>
-        <div id="cal-date" style={{ color: C.dim, marginTop: 2 }}>{clock.date}</div>
-        <div className={h}>
-          <span>Upcoming</span>
-          <button type="button" className={btn(C.purple)} title={refreshing ? "Refreshing" : "Refresh"} onClick={() => refresh(dispatch)}>↻</button>
+        <div className={row} style={{ cursor: "pointer", marginBottom: 6 }} title="click to refresh" onClick={() => refresh(dispatch)}>
+          <span id="cal-time" style={{ fontSize: 18, lineHeight: 1.2, fontWeight: 600 }}>{clock.hm}</span>
+          <span id="cal-date" className={dim} style={{ opacity: refreshing ? 0.5 : 1 }}>{clock.date}</span>
         </div>
         {block}
       </div>

@@ -68,6 +68,8 @@ Fresh installs register only mod-claude, hyperframes and lemolab. Run `claude-pl
 
 Codex gets a writable copy of `ai/codex.toml` on first use. External agent import is off. Existing configs are preserved. Only the OpenCode service configuration is in the backup list. Other OpenCode preferences and .netrc are optional and skipped.
 
+**Work account:** `claude-sit` runs the same Claude Code on the work login. Sign in once with `claude-sit auth login` (use a private browser window). Its login, settings, history and memory live in `~/.claude-sit`, which starts blank and is not in these dotfiles or in `mac-secrets` backups. Plain `claude` stays on the personal account.
+
 ## Secrets (Lockshelf)
 
 [Lockshelf](https://github.com/yogeshvar/lockshelf) is the one place for secrets. It keeps them encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.
@@ -156,7 +158,9 @@ One palette everywhere: **Dracula** (kitty, tmux, nvim, bat, delta, btop, starsh
 - **fastfetch**: Dracula system card with a Fuji logo cropped from the wallpaper.
 - **Animations**: the workspace highlight eases between kanji; the mode and now-playing pills slide in and out.
 
-**Desktop widgets** (Übersicht, `ubersicht/` stow package): bottom-left `mac-status` (safe to reset, vault sync graph, secrets, restore), bottom-right `agent-status` (Claude and Grok plan usage with reset times, agent-hub workers and their last jobs; click a job for `hub result`).
+**Desktop widgets** (Übersicht, `ubersicht/` stow package): bottom-left `mac-status` (safe to reset, vault sync graph, secrets, restore), bottom-right `agent-status` (plan usage with reset times for Claude personal and work, Grok, and Codex).
+
+For the calendar widget, put the exact calendar name on one line in `~/.config/cal-events/calendar`. This private preference stays on the Mac. Grant Calendar access to Übersicht.
 
 ## Battery
 

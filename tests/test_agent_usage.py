@@ -3,6 +3,7 @@ import importlib.util
 import os
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 loader = importlib.machinery.SourceFileLoader("agent_usage", os.path.join(ROOT, "bin", "agent-usage"))
@@ -214,8 +215,28 @@ class CodexTests(unittest.TestCase):
             self.assertEqual(row["meters"][0]["percent"], 33.0)
             text = agent_usage.render({**{n: {"status": "error", "detail": "x"} for n in agent_usage.ACCOUNTS},
                                        "codex": row}, UTC)
-            self.assertIn("codex   5h     33%", text)
+            self.assertIn("codex      5h     33%", text)
             self.assertIn("last codex turn, 1h old", text)
+
+
+class ClaudeWorkTests(unittest.TestCase):
+    def load(self, token, reply=(None, None)):
+        with mock.patch.object(agent_usage, "keychain_claude_token", return_value=token) as keychain, \
+                mock.patch.object(agent_usage, "http_json", return_value=reply), \
+                mock.patch.object(agent_usage, "_read_statusline", side_effect=AssertionError("personal file read")):
+            row = agent_usage.load_claude_work(NOW)
+        self.assertEqual(keychain.call_args.args[1], agent_usage.WORK_KEYCHAIN_SERVICE)
+        return row
+
+    def test_reads_work_login(self):
+        self.assertNotEqual(agent_usage.WORK_KEYCHAIN_SERVICE, agent_usage.KEYCHAIN_SERVICE)
+        self.assertEqual(self.load(("token", None), (200, CLAUDE_BODY))["percent"], 55.0)
+
+    def test_problems_never_show_personal_numbers(self):
+        self.assertEqual(self.load((None, "expired"))["status"], "expired")
+        self.assertEqual(self.load((None, "signed out"))["status"], "signed-out")
+        self.assertEqual(self.load(("token", None), (401, None))["status"], "signed-out")
+        self.assertEqual(self.load(("token", None))["detail"], "unreachable")
 
 
 if __name__ == "__main__":
