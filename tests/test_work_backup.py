@@ -34,47 +34,31 @@ class WorkBackupTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_push_copies_only_listed_paths(self):
+    def test_manifest_only(self):
+        write(os.path.join(self.work, "Projects/YouTube/series/example.mp4"))
+        self.assertEqual(run(["list"], self.work, self.cloud).stdout, "repos.yaml\n")
         self.assertEqual(run(["push"], self.work, self.cloud).returncode, 0)
-        has = lambda p: os.path.exists(os.path.join(self.cloud, p))
-        self.assertTrue(has("repos.yaml") and has("Archive/old/a.txt") and has("Projects/perch/IDEA.md"))
-        self.assertFalse(has("Archive/old/node_modules"))
-        self.assertFalse(has("Projects/perch/src"))
-        self.assertFalse(has("Personal"))
-
-    def test_restore_skips_legacy_claude_and_env_files(self):
-        for name in ("CLAUDE.md", "Archive/.claude/settings.json", "Archive/.env", "Archive/CLAUDE.md"):
+        self.assertEqual(os.listdir(self.cloud), ["repos.yaml"])
+        for name in ("Finance/test", "Unpublished Videos/test.mp4", "Work/Archive/old"):
             write(os.path.join(self.cloud, name))
-        write(os.path.join(self.cloud, "Archive/keep.txt"))
-        self.assertEqual(run(["pull"], self.new, self.cloud).returncode, 0)
-        self.assertEqual(os.listdir(self.new), ["Archive"])
-        self.assertEqual(os.listdir(os.path.join(self.new, "Archive")), ["keep.txt"])
-
-    def test_refresh_keeps_cloud_only_files(self):
-        write(os.path.join(self.cloud, "Archive/old/remote.txt"))
-        write(os.path.join(self.work, "Archive/old/.env.local"))
-        write(os.path.join(self.work, "Archive/old/key.pem"))
         self.assertEqual(run(["push"], self.work, self.cloud).returncode, 0)
-        self.assertEqual(sorted(os.listdir(os.path.join(self.cloud, "Archive/old"))), ["a.txt", "remote.txt"])
+        self.assertEqual(run(["pull"], self.new, self.cloud).returncode, 0)
+        self.assertEqual(os.listdir(self.new), ["repos.yaml"])
+        self.assertEqual(run(["status"], self.new, self.cloud).returncode, 0)
+        self.assertTrue(os.path.exists(os.path.join(self.cloud, "Finance/test")))
+        self.assertTrue(os.path.exists(os.path.join(self.cloud, "Unpublished Videos/test.mp4")))
 
-    def test_status_tracks_changes(self):
-        self.assertNotEqual(run(["status"], self.work, self.cloud).returncode, 0)  # never pushed
-        run(["push"], self.work, self.cloud)
-        self.assertEqual(run(["status"], self.work, self.cloud).returncode, 0)
-        stamp = os.path.join(self.cloud, ".last-push")
-        os.utime(stamp, (1, 1))  # make the push look old
+    def test_changed_manifest_no_clobber(self):
+        self.assertNotEqual(run(["status"], self.work, self.cloud).returncode, 0)
+        self.assertEqual(run(["push"], self.work, self.cloud).returncode, 0)
+        write(os.path.join(self.work, "repos.yaml"), "local change")
+        self.assertNotEqual(run(["status"], self.work, self.cloud).returncode, 0)
+        self.assertNotEqual(run(["pull"], self.work, self.cloud).returncode, 0)
+        os.utime(os.path.join(self.work, "repos.yaml"), (1, 1))
+        self.assertNotEqual(run(["push"], self.work, self.cloud).returncode, 0)
         self.assertNotEqual(run(["status"], self.work, self.cloud).returncode, 0)
 
-    def test_pull_waits_for_repo_clone(self):
-        run(["push"], self.work, self.cloud)
-        r = run(["pull"], self.new, self.cloud)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(os.path.exists(os.path.join(self.new, "Archive/old/a.txt")))
-        self.assertFalse(os.path.exists(os.path.join(self.new, "Projects/perch")))  # clone would fail otherwise
-        os.makedirs(os.path.join(self.new, "Projects/perch/.git"))
-        run(["pull"], self.new, self.cloud)
-        self.assertTrue(os.path.exists(os.path.join(self.new, "Projects/perch/IDEA.md")))
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_missing_or_empty_manifest(self):
+        self.assertNotEqual(run(["pull"], self.new, self.cloud).returncode, 0)
+        write(os.path.join(self.work, "repos.yaml"), "")
+        self.assertNotEqual(run(["push"], self.work, self.cloud).returncode, 0)

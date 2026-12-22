@@ -1792,11 +1792,11 @@
   {
    "id": "work-files",
    "group": "Restore my stuff",
-   "label": "~/Work files from iCloud",
+   "label": "Repository list from iCloud",
    "kind": "shell",
-   "desc": "repos.yaml, Archive, YouTube series media and other loose ~/Work files (mac-backup pull)",
+   "desc": "Restore only repos.yaml from iCloud Drive/Mac Backup.",
    "cmd": "~/dotfiles/bin/mac-backup pull",
-   "check": "test -f ~/Work/repos.yaml",
+   "check": "test -s ~/Work/repos.yaml",
    "requires": [],
    "interactive": false,
    "default": true
@@ -1807,7 +1807,7 @@
    "label": "Clone my repos",
    "kind": "shell",
    "desc": "Clone every clone: true repo in ~/Work/repos.yaml (mac-repos --clone). Employer repos are never cloned.",
-   "cmd": "~/dotfiles/bin/mac-repos --clone && ~/dotfiles/bin/mac-backup pull",
+   "cmd": "~/dotfiles/bin/mac-repos --clone",
    "check": "~/dotfiles/bin/mac-repos 2>/dev/null | grep -q 'pending_clones=0'",
    "requires": [
     "work-files",

@@ -295,7 +295,7 @@ CARDS = [
         ("mac-power", "battery and sleep", "mac-power"),
         ("mac-power hogs", "what's draining it", "mac-power"),
         ("mac-secrets store", "save secrets", "mac-secrets"),
-        ("mac-backup push", "copy loose files", "mac-backup"),
+        ("mac-backup push", "copy repos.yaml", "mac-backup"),
     ]),
     ("AI agents", "~/Work/Projects/agent-hub", [
         ("agent-usage", "plan limits left", "agent-usage"),

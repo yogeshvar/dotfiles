@@ -1,76 +1,46 @@
 #!/bin/bash
-# mac-backup: copy the loose ~/Work files (the ones not in any GitHub repo) to iCloud Drive and back.
-#
-#   mac-backup push      copy ~/Work -> iCloud Drive/Mac Backup/Work   (before a reset; safe any time)
-#   mac-backup pull      copy iCloud Drive -> ~/Work                   (after a reset; ./restore runs it)
-#   mac-backup status    "ok", or how many local files changed since the last push (mac-status uses it)
-#   mac-backup list      the paths that are copied
-#
-# Repos come back from GitHub (mac-repos --clone). Secrets and Personal/finance come back from
-# Lockshelf (mac-secrets store / lockshelf restore). Nothing here is encrypted, so keep
-# private money data out of PATHS.
+# mac-backup: sync just the private repository list. Finance and videos are curated in iCloud.
 set -euo pipefail
-
-WORK="${WORK_ROOT:-$HOME/Work}"
-DEST="${WORK_BACKUP_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Mac Backup/Work}"
-STAMP="$DEST/.last-push"
-PATHS=(
-  repos.yaml README.md .gitignore
-  Archive
-  Projects/YouTube/series
-  Ideas/hardware-idea
-  Projects/perch/IDEA.md Projects/perch/PROSPECT-ANALYSIS.md   # private notes kept out of the public pullshelf repo
-)
-EXCLUDES=(--exclude .git --exclude "*.pem" --exclude "*.key" --exclude "*.p12" --exclude "*.env" --exclude .claude --exclude CLAUDE.md --exclude .claude.json --exclude .env --exclude ".env.*" --exclude node_modules --exclude .DS_Store --exclude '.venv*' --exclude __pycache__)
+umask 077
+work="${WORK_ROOT:-$HOME/Work}"
+cloud="${WORK_BACKUP_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Mac Backup}"
+local_file="$work/repos.yaml"
+backup="$cloud/repos.yaml"
 
 die() { echo "mac-backup: $*" >&2; exit 1; }
-
-present() { cd "$WORK"; for p in "${PATHS[@]}"; do if [ -e "$p" ]; then echo "$p"; fi; done; }
+valid() { [[ -f "$1" && -s "$1" && ! -L "$1" ]] || die "Missing, empty or linked manifest: $1"; }
 
 case "${1:-}" in
+  list) echo repos.yaml ;;
   push)
-    [ -d "$WORK" ] || die "no $WORK"
-    mkdir -p "$DEST"
-    present | while IFS= read -r p; do
-      mkdir -p "$DEST/$(dirname "$p")"
-      rsync -a "${EXCLUDES[@]}" "$WORK/$p" "$DEST/$(dirname "$p")/"
-    done
-    date '+%Y-%m-%d %H:%M:%S' > "$STAMP"
-    echo "pushed $(present | wc -l | tr -d ' ') paths to $DEST"
+    valid "$local_file"
+    mkdir -p "$cloud"
+    if [[ -e "$backup" || -L "$backup" ]]; then
+      valid "$backup"
+      if cmp -s "$local_file" "$backup"; then echo "repos.yaml already current"; exit 0; fi
+      [[ ! "$backup" -nt "$local_file" ]] || die "iCloud copy is newer. Review both copies first."
+    fi
+    rsync -ac "$local_file" "$cloud/"
+    cmp -s "$local_file" "$backup" || die "Copy verification failed"
+    echo "Copied repos.yaml to Mac Backup"
     ;;
   pull)
-    [ -d "$DEST" ] || die "no backup at $DEST (is iCloud Drive signed in and synced?)"
-    command -v brctl >/dev/null && brctl download "$DEST" >/dev/null 2>&1 || true   # fetch evicted files
-    # wait for iCloud placeholders (*.icloud) to turn into real files, up to 10 minutes
-    for _ in $(seq 120); do
-      [ -z "$(find "$DEST" -name '.*.icloud' -print -quit 2>/dev/null)" ] && break
-      sleep 5
-    done
-    [ -z "$(find "$DEST" -name '.*.icloud' -print -quit 2>/dev/null)" ] || die "iCloud is still downloading; run again later"
-    mkdir -p "$WORK"
-    repo_paths=$(sed -n 's/^ *path: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$DEST/repos.yaml" 2>/dev/null | sort -u || true)
-    for p in "${PATHS[@]}"; do
-      [ -e "$DEST/$p" ] || continue
-      # a file that lives inside a repo waits until that repo is cloned (or the clone would fail)
-      parent=$(dirname "$p")
-      if [ "$parent" != . ] && grep -qx "$parent" <<<"$repo_paths" && [ ! -d "$WORK/$parent/.git" ]; then
-        echo "later (repo not cloned yet): $p"; continue
-      fi
-      mkdir -p "$WORK/$parent"
-      rsync -a "${EXCLUDES[@]}" "$DEST/$p" "$WORK/$(dirname "$p")/"
-    done
-    echo "pulled into $WORK"
+    valid "$backup"
+    mkdir -p "$work"
+    if [[ -e "$local_file" || -L "$local_file" ]]; then
+      valid "$local_file"
+      cmp -s "$local_file" "$backup" || die "Local repos.yaml differs. Review both copies first."
+    else
+      cp -n "$backup" "$local_file"
+      cmp -s "$local_file" "$backup" || die "Restore verification failed"
+    fi
+    echo "repos.yaml ready"
     ;;
   status)
-    [ -f "$STAMP" ] || { echo "never pushed"; exit 1; }
-    n=$(present | while IFS= read -r p; do
-          find "$WORK/$p" -newer "$STAMP" -type f ! -name .DS_Store ! -path '*/node_modules/*' \
-            ! -path '*/.git/*' ! -path '*/.claude/*' ! -name CLAUDE.md ! -name .claude.json \
-            ! -name '.env*' ! -name '*.env' ! -name '*.pem' ! -name '*.key' ! -name '*.p12' \
-            ! -path '*/.venv*/*' ! -path '*/__pycache__/*' 2>/dev/null
-        done | wc -l | tr -d ' ')
-    if [ "$n" = 0 ]; then echo "ok (pushed $(cat "$STAMP"))"; else echo "$n files changed since $(cat "$STAMP")"; exit 1; fi
+    valid "$local_file"
+    valid "$backup"
+    cmp -s "$local_file" "$backup" || die "repos.yaml differs from iCloud"
+    echo "ok (repos.yaml matches)"
     ;;
-  list) present ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) die "Usage: mac-backup push | pull | status | list" ;;
 esac

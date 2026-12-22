@@ -34,7 +34,7 @@ Do these in order.
    osascript -e 'tell application "Terminal" to do script "cd ~/dotfiles && ./restore -y"' -e 'tell application "Terminal" to activate'
    ```
 
-   Tell the owner what it will ask for, then wait until they say it finished. It installs Homebrew, apps, stow links, macOS defaults, Claude marketplaces only, secrets from Lockshelf, the `~/Work` files from iCloud, the repos, agent-hub, and the Obsidian vault, in dependency order.
+   Tell the owner what it will ask for, then wait until they say it finished. It installs Homebrew, apps, stow links, macOS defaults, Claude marketplaces only, secrets from Lockshelf, the repository list from iCloud, the repos, agent-hub, and the Obsidian vault, in dependency order.
 
 2. Read the result: `./restore --list` and the end of `~/restore.log`. For each item that failed or was blocked:
    - If it does not need a person, read its `cmd` in `restore.catalog.json`, run it yourself, and report the result.
@@ -46,8 +46,8 @@ Do these in order.
 
 3. Check the pieces that depend on others, and run them yourself if they are missing:
    - Secrets: use `~/dotfiles/bin/mac-recover` in Terminal. Never run bare `lockshelf restore` or apply legacy Claude settings. Run `mac-secrets recover-work` after cloning.
-   - Loose `~/Work` files: `~/dotfiles/bin/mac-backup pull` (iCloud Drive must be signed in and synced).
-   - Repos: `~/dotfiles/bin/mac-repos --clone`, then `mac-backup pull` again so files inside repos land.
+   - Private repository list: `~/dotfiles/bin/mac-backup pull` (iCloud Drive must be signed in and synced).
+   - Repos: `~/dotfiles/bin/mac-repos --clone`.
    - agent-hub: use the catalog command. Its upstream installer registers Claude MCP.
    - Obsidian vault: catalog item `vault` (clone, then `git-crypt unlock` with `~/.config/vault/git-crypt.key`; never print the key).
 

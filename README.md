@@ -19,7 +19,7 @@ This path leaves out SSH keys, signing identities, vault keys, other credentials
 - dotfiles and every personal repo in `~/Work/repos.yaml` are committed and pushed;
 - every secret is saved in Lockshelf (`mac-secrets store`, or the widget's Save button);
 - the Obsidian vault is synced;
-- `mac-backup push` has copied the loose `~/Work` files to iCloud Drive.
+- `mac-backup push` has copied only `~/Work/repos.yaml` to iCloud Drive → Mac Backup. Finance and Unpublished Videos are preserved separately in that folder and managed manually.
 
 On the new Mac:
 
@@ -31,7 +31,7 @@ cd ~/dotfiles && ./restore
 
 The items in **Restore my stuff** run in this order:
 1. **Secrets from Lockshelf** run through `mac-recover`. Sign in and enter the recovery passphrase in Terminal. Avoid a bare `lockshelf restore` because it would also restore historical Claude state.
-2. **~/Work files from iCloud:** `mac-backup pull` brings back repos.yaml, Archive/, the YouTube series media and the private notes.
+2. **Repository list from iCloud** uses `mac-backup pull` to restore only `~/Work/repos.yaml`. Existing local changes are preserved.
 3. **Clone my repos:** `mac-repos --clone`. Employer changes are excluded from reset blockers. Employer repos are never cloned; use `sit-clone`. After cloning, `mac-secrets recover-work` restores private Work files.
 4. **Obsidian vault:** clone it, then run `git-crypt unlock`.
 
