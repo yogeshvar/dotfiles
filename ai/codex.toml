@@ -1,0 +1,13 @@
+# First-run preferences only. Codex manages its own writable copy.
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+service_tier = "default"
+
+[features]
+hooks = true
+
+[desktop]
+external-agent-import-sync-enabled = false
+conversationDetailMode = "STEPS_PROSE"
+ambient-suggestions-enabled = true
+realtimeVoiceScreenContextEnabled = true

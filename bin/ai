@@ -47,7 +47,7 @@ def doctor():
     checks["vault dashboard"] = (vault / "AI/Team.md").is_file()
     checks["vault Git"] = (vault / ".git").exists()
     core = (root / "ai/CORE.md").read_text().strip()
-    for agent, rules in [(".agents", ".codex/AGENTS.md"), (".claude", ".claude/CLAUDE.md"), (".grok", ".grok/AGENTS.md")]:
+    for agent, rules in [(".agents", ".codex/AGENTS.md"), (".grok", ".grok/AGENTS.md")]:
         p = home / rules
         checks[rules] = p.is_file() and core in p.read_text()
         for name in ("team-memory", "herdr-team", "herdr", "asd-ste100", "shorts-pipeline"):

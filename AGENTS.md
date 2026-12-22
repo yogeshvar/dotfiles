@@ -28,13 +28,13 @@ Read `README.md` and `restore.catalog.json` first.
 
 Do these in order.
 
-1. The owner runs the restore in a real terminal. Seven items need a person: Homebrew and the power profile ask for the Mac password, the SF fonts and Claude plugins may prompt, and `secrets` runs `gh auth login` and `lockshelf join` (the owner types the Lockshelf recovery passphrase from their password manager). From your shell they fail, and everything after Homebrew gets blocked. So open Terminal.app for the owner (kitty is not installed yet):
+1. The owner runs the restore in a real terminal. Several items need a person: Homebrew and the power profile ask for the Mac password, the SF fonts and Claude marketplaces may prompt, and `secrets` runs `gh auth login` and `lockshelf join` (the owner types the Lockshelf recovery passphrase from their password manager). From your shell they fail, and everything after Homebrew gets blocked. So open Terminal.app for the owner (kitty is not installed yet):
 
    ```sh
    osascript -e 'tell application "Terminal" to do script "cd ~/dotfiles && ./restore -y"' -e 'tell application "Terminal" to activate'
    ```
 
-   Tell the owner what it will ask for, then wait until they say it finished. It installs Homebrew, apps, stow links, macOS defaults, Claude settings, secrets from Lockshelf, the `~/Work` files from iCloud, the repos, agent-hub, and the Obsidian vault, in dependency order.
+   Tell the owner what it will ask for, then wait until they say it finished. It installs Homebrew, apps, stow links, macOS defaults, Claude marketplaces only, secrets from Lockshelf, the `~/Work` files from iCloud, the repos, agent-hub, and the Obsidian vault, in dependency order.
 
 2. Read the result: `./restore --list` and the end of `~/restore.log`. For each item that failed or was blocked:
    - If it does not need a person, read its `cmd` in `restore.catalog.json`, run it yourself, and report the result.
@@ -45,10 +45,10 @@ Do these in order.
      ```
 
 3. Check the pieces that depend on others, and run them yourself if they are missing:
-   - Secrets: `lockshelf restore` (no `--force`), then `chmod 700 ~/.ssh` and `chmod 600 ~/.ssh/id_*`.
+   - Secrets: use `~/dotfiles/bin/mac-recover` in Terminal. Never run bare `lockshelf restore` or apply legacy Claude settings. Run `mac-secrets recover-work` after cloning.
    - Loose `~/Work` files: `~/dotfiles/bin/mac-backup pull` (iCloud Drive must be signed in and synced).
    - Repos: `~/dotfiles/bin/mac-repos --clone`, then `mac-backup pull` again so files inside repos land.
-   - agent-hub: `cd ~/Work/Projects/agent-hub && ./install.sh && ~/.local/bin/hub doctor`.
+   - agent-hub: use the catalog command. Its upstream installer registers Claude MCP.
    - Obsidian vault: catalog item `vault` (clone, then `git-crypt unlock` with `~/.config/vault/git-crypt.key`; never print the key).
 
 ## Verify
@@ -79,5 +79,5 @@ On the machine you are about to erase:
 
 1. `mac-secrets store`
 2. `mac-backup push`
-3. Push dotfiles and every personal repo.
+3. Review changes and publish only with owner authorization. Verify all branches and the Work root separately.
 4. Wait until the desktop widget, or `mac-status --text`, says safe to reset.

@@ -1434,12 +1434,11 @@
    "group": "Dotfiles",
    "label": "herdr skills",
    "kind": "shell",
-   "desc": "Give Claude, Codex, grok-a and grok-b the herdr and herdr-team skills so they can start, prompt and read each other in herdr panes",
+   "desc": "Give Codex, grok-a and grok-b the herdr and herdr-team skills so they can start, prompt and read each other in herdr panes",
    "cmd": "$HOME/dotfiles/bin/herdr-skills",
-   "check": "test -s \"$HOME/.agents/skills/herdr/SKILL.md\" && test -L \"$HOME/.grok/skills/herdr-team\" && test -L \"$HOME/.claude/skills/herdr-team\"",
+   "check": "test -s \"$HOME/.agents/skills/herdr/SKILL.md\" && test -L \"$HOME/.grok/skills/herdr-team\"",
    "requires": [
-    "brew:herdr",
-    "claude-apply"
+    "brew:herdr"
    ],
    "interactive": false,
    "default": true
@@ -1723,51 +1722,39 @@
    "default": true
   },
   {
-   "id": "stow:claude",
+   "id": "codex-preferences",
    "group": "Dotfiles",
-   "label": "claude",
-   "kind": "stow",
-   "name": "claude",
-   "desc": "Claude Code skills, agents, and CLAUDE.md. Existing files are backed up first.",
+   "label": "Codex preferences",
+   "kind": "shell",
+   "name": "codex",
+   "desc": "Seed portable preferences only on first use.",
    "requires": [],
    "interactive": false,
-   "default": true
+   "default": true,
+   "cmd": "mkdir -p \"$HOME/.codex\" && (umask 077; test -e ~/.codex/config.toml || cp -n \"$HOME/dotfiles/ai/codex.toml\" \"$HOME/.codex/config.toml\")",
+   "check": "test -e \"$HOME/.codex/config.toml\""
   },
   {
    "id": "team-memory",
    "group": "Dotfiles",
    "label": "Shared Obsidian memory",
    "kind": "shell",
-   "desc": "Link team-memory for Codex, Claude and Grok",
+   "desc": "Link team-memory for Codex and Grok",
    "cmd": "$HOME/dotfiles/bin/ai-sync",
-   "check": "for rules in .codex/AGENTS.md .claude/CLAUDE.md .grok/AGENTS.md; do grep -q 'BEGIN dotfiles team' \"$HOME/$rules\" || exit 1; done; for base in .agents .claude .grok; do test -s \"$HOME/$base/skills/team-memory/SKILL.md\" || exit 1; done",
-   "requires": ["claude-apply"],
+   "check": "for rules in .codex/AGENTS.md .grok/AGENTS.md; do grep -q 'BEGIN dotfiles team' \"$HOME/$rules\" || exit 1; done; for base in .agents .grok; do test -s \"$HOME/$base/skills/team-memory/SKILL.md\" || exit 1; done",
+   "requires": [],
    "interactive": false
   },
-  {
-   "id": "claude-apply",
-   "group": "Dotfiles",
-   "label": "Claude settings",
-   "kind": "shell",
-   "desc": "Write ~/.claude/settings.json and link skills from ~/.agents.",
-   "cmd": "$HOME/dotfiles/bin/claude-apply",
-   "check": "grep -q '\\$HOME/.claude/skills/impeccable' \"$HOME/.claude/settings.json\" && { [ ! -d \"$HOME/.agents/skills/aws-cdk\" ] || [ -L \"$HOME/.claude/skills/aws-cdk\" ]; }",
-   "requires": [
-    "stow:claude"
-   ],
-   "interactive": false,
-   "default": true
-  },
+
   {
    "id": "claude-plugins",
    "group": "Dotfiles",
-   "label": "Claude plugins",
+   "label": "Claude marketplaces",
    "kind": "shell",
-   "desc": "Install Claude Code marketplaces and plugins. Needs a Claude login.",
-   "cmd": "$HOME/dotfiles/bin/claude-plugins",
-   "check": "test -d \"$HOME/.claude/plugins/cache/mod-claude/context-board\" && test -d \"$HOME/.claude/plugins/cache/mod-claude/witness\" && { [ ! -d \"$HOME/Work/Projects/vavavi\" ] || test -d \"$HOME/.claude/plugins/cache/awesome-gamedev-agent-skills/godot\"; }",
+   "desc": "Register three marketplaces without installing plugins or importing previous state.",
+   "cmd": "export NVM_DIR=\"$HOME/.nvm\"; . \"$(brew --prefix nvm)/nvm.sh\" && \"$HOME/dotfiles/bin/claude-plugins\"",
+   "check": "\"$HOME/dotfiles/bin/claude-plugins\" --check",
    "requires": [
-    "claude-apply",
     "npm:@anthropic-ai/claude-code"
    ],
    "interactive": true,
@@ -1792,9 +1779,9 @@
    "group": "Restore my stuff",
    "label": "Secrets from Lockshelf",
    "kind": "shell",
-   "desc": "gh login, lockshelf join (recovery passphrase), then put ~/.ssh, ~/.aws, .env files, git-crypt key, finance, agent-hub and Claude memory back; the OpenRouter key goes back into Keychain (openrouter-api-key)",
-   "cmd": "gh auth status >/dev/null 2>&1 || gh auth login; gh auth setup-git; [ -f ~/.config/lockshelf/key.age ] || lockshelf join \"$(gh api user -q .login)/lockshelf-store\"; lockshelf restore; chmod 700 ~/.ssh 2>/dev/null; chmod 600 ~/.ssh/id_* 2>/dev/null; lockshelf ls OPENROUTER_API_KEY | grep -qx OPENROUTER_API_KEY && security add-generic-password -U -a \"$USER\" -s openrouter-api-key -w \"$(lockshelf get OPENROUTER_API_KEY)\"; true",
-   "check": "test -f ~/.config/lockshelf/key.age && test -f ~/.config/vault/git-crypt.key",
+   "desc": "Sign in, join Lockshelf and restore selected files and Keychain entry. Skip Claude state.",
+   "cmd": "\"$HOME/dotfiles/bin/mac-recover\"",
+   "check": "test -f ~/.cache/mac-status/recovered && test -f ~/.config/lockshelf/key.age && test -f ~/.config/vault/git-crypt.key",
    "requires": [
     "brew:gh",
     "cask:lockshelf"
@@ -1821,7 +1808,7 @@
    "kind": "shell",
    "desc": "Clone every clone: true repo in ~/Work/repos.yaml (mac-repos --clone). Employer repos are never cloned.",
    "cmd": "~/dotfiles/bin/mac-repos --clone && ~/dotfiles/bin/mac-backup pull",
-   "check": "~/dotfiles/bin/mac-repos 2>/dev/null | grep -q 'missing_cloneable_or_unseen=0'",
+   "check": "~/dotfiles/bin/mac-repos 2>/dev/null | grep -q 'pending_clones=0'",
    "requires": [
     "work-files",
     "secrets"
@@ -1830,12 +1817,24 @@
    "default": true
   },
   {
+   "id": "work-secrets",
+   "group": "Restore my stuff",
+   "label": "Private Work files",
+   "kind": "shell",
+   "desc": "Recover project environments and finance after cloning repositories.",
+   "cmd": "~/dotfiles/bin/mac-repos | grep -q 'pending_clones=0' && ~/dotfiles/bin/mac-secrets recover-work",
+   "check": "test -f ~/.cache/mac-status/recovered-work",
+   "requires": ["repos", "secrets"],
+   "interactive": true,
+   "default": true
+  },
+  {
    "id": "agent-hub",
    "group": "Restore my stuff",
    "label": "agent-hub (grok-a / grok-b workers)",
    "kind": "shell",
-   "desc": "Install agent-hub from ~/Work/Projects/agent-hub (install.sh: uv sync, links ~/.local/bin/hub, registers the agent-hub MCP server in Claude), then hub doctor. Its agents.toml and the Grok logins come back from Lockshelf.",
-   "cmd": "cd ~/Work/Projects/agent-hub && ./install.sh && ~/.local/bin/hub doctor",
+   "desc": "Install hub locally without registering Claude MCP.",
+   "cmd": "cd ~/Work/Projects/agent-hub && uv sync --quiet && mkdir -p ~/.local/bin && ln -sfn \"$PWD/.venv/bin/hub\" ~/.local/bin/hub && ~/.local/bin/hub doctor",
    "check": "test -x ~/.local/bin/hub",
    "requires": [
     "repos",

@@ -42,6 +42,21 @@ class WorkBackupTests(unittest.TestCase):
         self.assertFalse(has("Projects/perch/src"))
         self.assertFalse(has("Personal"))
 
+    def test_restore_skips_legacy_claude_and_env_files(self):
+        for name in ("CLAUDE.md", "Archive/.claude/settings.json", "Archive/.env", "Archive/CLAUDE.md"):
+            write(os.path.join(self.cloud, name))
+        write(os.path.join(self.cloud, "Archive/keep.txt"))
+        self.assertEqual(run(["pull"], self.new, self.cloud).returncode, 0)
+        self.assertEqual(os.listdir(self.new), ["Archive"])
+        self.assertEqual(os.listdir(os.path.join(self.new, "Archive")), ["keep.txt"])
+
+    def test_refresh_keeps_cloud_only_files(self):
+        write(os.path.join(self.cloud, "Archive/old/remote.txt"))
+        write(os.path.join(self.work, "Archive/old/.env.local"))
+        write(os.path.join(self.work, "Archive/old/key.pem"))
+        self.assertEqual(run(["push"], self.work, self.cloud).returncode, 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.cloud, "Archive/old"))), ["a.txt", "remote.txt"])
+
     def test_status_tracks_changes(self):
         self.assertNotEqual(run(["status"], self.work, self.cloud).returncode, 0)  # never pushed
         run(["push"], self.work, self.cloud)

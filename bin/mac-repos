@@ -115,7 +115,7 @@ report_git() {
   fi
 }
 
-integer shown=0 cloned=0 missing=0 dirty_n=0
+integer pending=0 shown=0 cloned=0 missing=0 dirty_n=0
 
 for (( n=1; n<=i; n++ )); do
   if [[ -n $only && ${names[n]} != $only ]]; then
@@ -158,6 +158,7 @@ for (( n=1; n<=i; n++ )); do
 
   if [[ $do_clone == 1 && ${clones[n]} == true && -n ${githubs[n]} ]]; then
     if [[ -e $dest && ! -d $dest/.git ]]; then
+      pending+=1
       print "${names[n]}\t$rel\t$flags\tskip clone: path exists and is not a git repo" >&2
       continue
     fi
@@ -168,11 +169,13 @@ for (( n=1; n<=i; n++ )); do
       state=$(report_git "$dest")
       print "${names[n]}\t$rel\t$flags\t$state"
     else
+      pending+=1
       print "${names[n]}\t$rel\t$flags\tclone failed" >&2
     fi
     continue
   fi
 
+  [[ ${clones[n]} == true ]] && pending+=1
   if [[ -n $dest && -d $dest ]]; then
     print "${names[n]}\t$rel\t$flags\tpresent, no .git"
   elif [[ ${clones[n]} == true ]]; then
@@ -184,7 +187,8 @@ for (( n=1; n<=i; n++ )); do
 done
 
 print ""
-print "root=$root manifest=$manifest shown=$shown cloned=$cloned missing_cloneable_or_unseen=$missing dirty_or_changed=$dirty_n"
+print "root=$root manifest=$manifest shown=$shown cloned=$cloned missing_cloneable_or_unseen=$missing pending_clones=$pending dirty_or_changed=$dirty_n"
 if [[ $do_clone == 0 ]]; then
   print "read-only. Pass --clone to clone entries marked clone: true."
 fi
+if (( do_clone && pending )); then exit 1; fi

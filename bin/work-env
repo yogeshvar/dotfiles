@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Back up only active ~/Work environment files. Requires age, independent of Lockshelf."""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def eligible(name):
+    return (name == ".env" or name.startswith(".env.") or name.endswith(".env")) and not name.endswith((".example", ".sample", ".template"))
+
+
+def inventory(root):
+    def fail(error):
+        raise error
+    files = {}
+    for directory, dirs, names in os.walk(root, onerror=fail):
+        dirs[:] = [d for d in dirs if d not in {".git", "node_modules", ".venv", "venv", ".uv-cache", ".build"}]
+        for name in names:
+            if eligible(name):
+                path = Path(directory, name)
+                if path.is_symlink() or not path.is_file():
+                    sys.exit("Review linked or special environment files before backup.")
+                files[path.relative_to(root).as_posix()] = path.read_bytes()
+    if not files:
+        sys.exit("No active environment files found.")
+    return files
+
+
+def decrypt(archive):
+    raw = subprocess.run(["age", "-d", str(archive)], stdout=subprocess.PIPE, check=True).stdout
+    data = json.loads(raw)
+    if not isinstance(data, dict) or not data:
+        sys.exit("Invalid archive.")
+    files = {}
+    for name, content in data.items():
+        p = Path(name)
+        if p.is_absolute() or p.as_posix() != name or ".." in p.parts or not eligible(p.name):
+            sys.exit("Unexpected archive path.")
+        files[name] = base64.b64decode(content, validate=True)
+    return files
+
+
+def restore(root, files):
+    pending = []
+    for name, value in files.items():
+        dest = root / name
+        if dest.resolve() != dest or dest.is_symlink():
+            sys.exit("Refusing a symlink in the restore path.")
+        if dest.exists():
+            if dest.read_bytes() != value:
+                sys.exit("A local file differs. Nothing overwritten.")
+        else:
+            pending.append((dest, value))
+    for dest, value in pending:
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with dest.open("xb") as out:
+            out.write(value)
+    print(f"Restored {len(pending)} files. {len(files)-len(pending)} already matched.")
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["backup", "verify", "restore"])
+    parser.add_argument("archive", type=Path)
+    args = parser.parse_args()
+    root = (Path.home() / "Work").resolve()
+    archive = args.archive.absolute()
+    if args.action == "backup":
+        files = inventory(root)
+        payload = json.dumps({k: base64.b64encode(v).decode() for k, v in files.items()}).encode()
+        if archive.exists():
+            sys.exit("Choose a new archive name.")
+        encrypted = subprocess.run(["age", "-p"], input=payload, stdout=subprocess.PIPE, check=True).stdout
+        with archive.open("xb") as out:
+            out.write(encrypted)
+        print("Encrypted. Enter the passphrase again to verify recovery.")
+    saved = decrypt(archive)
+    if args.action == "restore":
+        restore(root, saved)
+    else:
+        if saved != inventory(root):
+            sys.exit("Archive differs from current files. Do not erase.")
+        print(f"Verified {len(saved)} files byte for byte. Keep an approved off-device copy.")
+
+
+if __name__ == "__main__":
+    main()

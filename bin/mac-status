@@ -50,6 +50,7 @@ def repo_paths():
         if rp not in seen and os.path.exists(os.path.join(p, ".git")):
             seen.add(rp); out.append((name, p, employer))
     add("dotfiles", DOTFILES)
+    add("Work root", WORK)
     add("obsidian-vault", VAULT)
     try:
         entries, cur = [], None
@@ -75,9 +76,13 @@ def repo_state(name, path, employer=False):
     lines = out.splitlines()
     head = lines[0] if lines else ""
     files = lines[1:]
+    code, count = run(["git", "rev-list", "--count", "--branches", "--not", "--remotes"], cwd=path)
+    if code or not count.strip().isdigit():
+        return {"name": name, "path": path, "error": True, "employer": employer}
     return {
         "name": name, "path": path.replace(HOME, "~"), "branch": head[3:].split("...")[0],
         "employer": employer, "noUpstream": "..." not in head,
+        "localCommits": int(count),
         "modified": sum(1 for f in files if not f.startswith("??")),
         "untracked": sum(1 for f in files if f.startswith("??")),
         "ahead": int((re.search(r"ahead (\d+)", head) or [0, 0])[1]),
@@ -151,7 +156,9 @@ def restore(fresh=False):
 
 def secret_files():
     """Every file `lockshelf file` would save for the mac-secrets list, relative to $HOME."""
-    _, out = run([os.path.join(DOTFILES, "bin", "mac-secrets"), "paths"], timeout=30)
+    code, out = run([os.path.join(DOTFILES, "bin", "mac-secrets"), "paths"], timeout=30)
+    if code or not out.strip():
+        raise RuntimeError("Cannot verify the local file inventory")
     files = []
     for rel in out.splitlines():
         top = os.path.join(HOME, rel)
@@ -202,21 +209,20 @@ def secrets():
          "machine": os.path.exists(os.path.join(HOME, ".config", "lockshelf", "key.age"))}
     if not s["store"]:
         return s
-    on_disk = secret_files()
+    try:
+        on_disk = secret_files()
+    except (OSError, RuntimeError):
+        on_disk = []
+        s["inventoryError"] = True
     stored = stored_files()
     manifest = load_manifest()
-    changed_manifest = False
     unsaved, stale = [], []
     for rel in on_disk:
         if rel not in stored:
             unsaved.append(rel); continue
         h = sha(rel)
-        if rel not in manifest:          # first time seen (e.g. right after a restore): assume in sync
-            manifest[rel] = h; changed_manifest = True
-        elif manifest[rel] != h:
+        if manifest.get(rel) != h:
             stale.append(rel)
-    if changed_manifest:
-        save_manifest(manifest)
     _, head = run(["git", "status", "--porcelain=v1", "-b"], cwd=STORE)
     lines = head.splitlines()
     values = os.path.join(STORE, "values")
@@ -224,7 +230,7 @@ def secrets():
         files=len(stored),
         keys=len([f for f in os.listdir(values) if f.endswith(".age")]) if os.path.isdir(values) else 0,
         unsaved=unsaved, stale=stale,
-        notRestored=sorted(f for f in stored if not os.path.exists(os.path.join(HOME, f))),
+        notRestored=sorted(f for f in stored if not f.startswith((".claude/", ".claude.json")) and not os.path.exists(os.path.join(HOME, f))),
         unpushed=int((re.search(r"ahead (\d+)", lines[0] if lines else "") or [0, 0])[1]),
         noRemote="..." not in (lines[0] if lines else ""),
         uncommitted=len(lines) - 1 if lines else 0,
@@ -236,6 +242,8 @@ def save_secrets():
     s = secrets()
     if not s.get("store"):
         sys.exit("no Lockshelf store yet: run `lockshelf init` in a terminal")
+    if s.get("inventoryError"):
+        sys.exit("Cannot verify the local file inventory")
     todo = s["unsaved"] + s["stale"]
     if todo:
         code, out = run(["lockshelf", "file", *[os.path.join(HOME, r) for r in todo]], timeout=300)
@@ -255,6 +263,8 @@ def reset_check(repos, v, sec):
     """Everything that would be lost if this Mac were erased now. Empty blockers = safe to reset."""
     blockers, warnings = [], []
     for r in repos:
+        if r.get("employer"):
+            continue  # Owner will re-clone employer branches.
         if r["name"] == "obsidian-vault":
             continue  # checked below
         if r.get("error"):
@@ -262,15 +272,17 @@ def reset_check(repos, v, sec):
         lost = []
         if r["modified"] or r["untracked"]:
             lost.append("%d uncommitted" % (r["modified"] + r["untracked"]))
-        if r["ahead"]:
-            lost.append("%d unpushed" % r["ahead"])
+        if r.get("localCommits") or r["ahead"]:
+            lost.append("%d unpushed across branches" % max(r.get("localCommits", 0), r["ahead"]))
         if r["noUpstream"] and not r["employer"] and "/Archive/" not in r["path"]:
             lost.append("no upstream")
         if lost:
-            (warnings if r["employer"] else blockers).append("%s: %s" % (r["name"], ", ".join(lost)))
+            blockers.append("%s: %s" % (r["name"], ", ".join(lost)))
     if not sec.get("store"):
         blockers.append("secrets: no Lockshelf store")
     else:
+        if sec.get("inventoryError"):
+            blockers.append("secrets: inventory unavailable")
         if sec["unsaved"] or sec["stale"]:
             blockers.append("secrets: %d not saved" % (len(sec["unsaved"]) + len(sec["stale"])))
         if sec["unpushed"] or sec["uncommitted"] or sec["noRemote"]:
@@ -283,7 +295,7 @@ def reset_check(repos, v, sec):
     code, out = run([os.path.join(DOTFILES, "bin", "mac-backup"), "status"], timeout=60)
     if code:
         blockers.append("work files: " + (out.strip() or "backup failed"))
-    return {"safe": not blockers, "blockers": blockers, "warnings": warnings}
+    return {"safe": not (blockers or warnings), "blockers": blockers, "warnings": warnings}
 
 
 # ----------------------------------------------------------------- hub / misc
@@ -331,7 +343,7 @@ def text(snap):
             for x in xs[:15]:
                 print("    %-12s ~/%s" % (label, x))
     rc = snap["reset"]
-    print("RESET       " + ("safe to reset ✓" if rc["safe"] else "NOT safe: %d blockers" % len(rc["blockers"])))
+    print("RESET       " + ("safe to reset ✓" if rc["safe"] else "NOT safe: %d blockers" % (len(rc["blockers"]) + len(rc["warnings"]))))
     for b in rc["blockers"]:
         print("    ✗ " + b)
     for w in rc["warnings"]:

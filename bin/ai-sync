@@ -7,7 +7,7 @@ root = home / "dotfiles"
 core = (root / "ai/CORE.md").read_text().strip()
 begin, end = "<!-- BEGIN dotfiles team -->", "<!-- END dotfiles team -->"
 block = f"{begin}\n{core}\n{end}"
-for base, filename in [(".agents", ".codex/AGENTS.md"), (".claude", ".claude/CLAUDE.md"), (".grok", ".grok/AGENTS.md")]:
+for base, filename in [(".agents", ".codex/AGENTS.md"), (".grok", ".grok/AGENTS.md")]:
     path = home / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     old = path.read_text() if path.exists() else ""
@@ -30,4 +30,4 @@ for base, filename in [(".agents", ".codex/AGENTS.md"), (".claude", ".claude/CLA
             dest.symlink_to(src)
         elif dest.resolve() != src.resolve():
             raise SystemExit(f"Existing skill differs: {dest}")
-print("Shared rules and skills ready for Claude, Codex and both Grok accounts.")
+print("Shared rules and skills ready for Codex and both Grok accounts.")

@@ -2,9 +2,20 @@
 
 Keyboard-first, terminal-centric macOS: **kitty** (terminal) + **tmux** (sessions) + **AeroSpace** (tiling windows) + **Raycast** (launcher), with sketchybar, borders, nvim (LazyVim) and a set of terminal apps for git, files, mail, music and calendar.
 
+## Minimal reset without Lockshelf
+
+For project environment files and a clean Claude Code setup, use the standalone tools below. The full restore further down also recovers other accounts and application data.
+
+1. Install Python 3 and age. In a private folder outside the repository, run `~/dotfiles/bin/work-env backup work-env.age`. Enter a strong, unique passphrase in Terminal. Save it separately where it will survive the reset.
+2. Copy the encrypted archive, `bin/work-env` and `bin/claude-plugins` to approved off-device storage. From that copy, run `./work-env verify work-env.age` on the original Mac. Confirm verification succeeds before erasing. Keep employer files within approved storage.
+3. On the new Mac, install Python 3 and age, clone the projects first, then run `./work-env restore work-env.age` from the copied folder. This restores active environment files under `~/Work`, skipping examples and templates. It refuses to overwrite differing files.
+4. Install Claude Code and run `./claude-plugins`. This only registers the three marketplaces. Skip the full restore for this setup.
+
+This path leaves out SSH keys, signing identities, vault keys, other credentials, Git history and local code changes. Keep independent backups of anything else you need.
+
 ## Fresh Mac
 
-**Before you erase the old Mac,** the desktop widget must say **✓ safe to reset** (or run `mac-status --text`). Safe means:
+**Before you erase the old Mac,** the desktop widget must say **✓ safe to reset** (or run `mac-status --text`). Also verify remote copies, recovery access, ignored files and cloud uploads independently. The local checks cover the following.
 - dotfiles and every personal repo in `~/Work/repos.yaml` are committed and pushed;
 - every secret is saved in Lockshelf (`mac-secrets store`, or the widget's Save button);
 - the Obsidian vault is synced;
@@ -19,9 +30,9 @@ cd ~/dotfiles && ./restore
 ```
 
 The items in **Restore my stuff** run in this order:
-1. **Secrets from Lockshelf:** `gh auth login`, `lockshelf join <you>/lockshelf-store` (type the recovery passphrase from your password manager), then `lockshelf restore`. This brings back ~/.ssh, ~/.aws, every `.env`, the git-crypt key, `~/Work/Personal/finance`, the agent-hub config and Claude memory, and puts the OpenRouter key back into Keychain.
+1. **Secrets from Lockshelf** run through `mac-recover`. Sign in and enter the recovery passphrase in Terminal. Avoid a bare `lockshelf restore` because it would also restore historical Claude state.
 2. **~/Work files from iCloud:** `mac-backup pull` brings back repos.yaml, Archive/, the YouTube series media and the private notes.
-3. **Clone my repos:** `mac-repos --clone`. Employer repos are never cloned; use `sit-clone`.
+3. **Clone my repos:** `mac-repos --clone`. Employer changes are excluded from reset blockers. Employer repos are never cloned; use `sit-clone`. After cloning, `mac-secrets recover-work` restores private Work files.
 4. **Obsidian vault:** clone it, then run `git-crypt unlock`.
 
 If an item says *blocked*, run `./restore` again after the one it needs. The checklist ends with the manual steps: permissions, logins, and the App Store apps.
@@ -53,13 +64,15 @@ Run `bins` to list every script in `bin/` with one line each (`bins vault`, `bin
 
 ## Claude Code
 
-Settings, skills, and agents live in `claude/` and load in every directory. `./restore` links them (`stow:claude`), writes `~/.claude/settings.json` (`claude-apply`), and installs plugins (`claude-plugins`). If Claude is not logged in during restore, log in and run `claude-plugins`. Edit `claude/settings.json.tmpl`, then run `claude-apply`. Skills from `~/.agents/skills` are linked when that directory exists. Project MCP stays in each repo.
+Fresh installs register only mod-claude, hyperframes and lemolab. Run `claude-plugins --check` to check them. The legacy Claude package stays inactive. Project instructions remain with their repositories. Obsidian summaries stay in the vault.
+
+Codex gets a writable copy of `ai/codex.toml` on first use. External agent import is off. Existing configs are preserved. Only the OpenCode service configuration is in the backup list. Other OpenCode preferences and .netrc are optional and skipped.
 
 ## Secrets (Lockshelf)
 
 [Lockshelf](https://github.com/yogeshvar/lockshelf) is the one place for secrets. It keeps them encrypted on this machine and syncs them through a private GitHub repo. `sec` is an alias for `lockshelf`.
 
-- **What counts as a secret:** `mac-secrets paths`. That's the ITEMS list in `bin/mac-secrets`, plus every `.env` under ~/Work and each Claude memory folder.
+- **What counts as a secret:** `mac-secrets paths`. That's the ITEMS list in `bin/mac-secrets`, plus every `.env` under ~/Work.
 - **First machine:** `sec init`, then `mac-secrets store`, which also saves the OpenRouter key from Keychain. Keep the recovery passphrase in a password manager.
 - **Day to day:** the widget's Secrets section shows anything not saved or changed since it was saved. **Save** stores it, with no Touch ID needed.
 - **After a reset:** the *Secrets from Lockshelf* restore item.
@@ -169,7 +182,7 @@ Automatic, on battery (`hammerspoon/.hammerspoon/power.lua`, `sketchybar/.../hel
 The vault (`~/Documents/Obsidian Vault`, kept in a private GitHub repo) fills itself. Start at `Home.md`.
 
 - **Daily run** (`bin/vault-daily`, 21:00): chats, then money, then git. If the Mac was asleep or off at 21:00, it runs at wake or login and catches up on everything since the last successful run; each step keeps its own stamp, so a failed step is retried on the next hourly check. You get one notification with the result. `vault-daily --status` shows the last runs.
-- **Team memory** (`bin/ai-sync`): links the shared `team-memory` skill for Claude, Codex and Grok. Open `AI/Team.md` for checkpoints and recent chats. Ask for a handoff before switching agents. Codex notes use completed interactive turns from local rollouts and are excluded from public comic themes.
+- **Team memory** (`bin/ai-sync`): links the shared `team-memory` skill for Codex and Grok. Open `AI/Team.md` for checkpoints and recent chats. Ask for a handoff before switching agents. Codex notes use completed interactive turns from local rollouts and are excluded from public comic themes.
 - **Chats** (`bin/vault-chats`): Claude Code, Codex and Grok chats become notes in `Chats/YYYY/MM/` (chats still active within the last hour wait for the next day), with a summary, what got done, decisions and open threads. Each day's daily note (`Daily/`) lists that day's chats; each project gets a note in `Projects/` with a table of its chats. Scripted `claude -p` runs, scheduled tasks and Grok's research sub-agents are skipped. Secrets, emails and phone numbers are masked before anything is sent to the summarizer (Claude Haiku via `claude -p`: no tools, no MCP, no saved session). Chats in client folders get a high-level, client-safe summary. `vault-chats --dry-run` shows what's next.
 - **Money** (`bin/vault-money`): reads your finance repo's data (built from bank statements by its `tools/build.sh`) and writes `Finance/`: Dashboard, Budget, a note per month, Net worth with history, and Subscriptions with the next expected charge. You get a notification 3 days before a renewal, and for any renewal that happened while the Mac was off. Add cash with `spend 12.50 food lunch`; it goes to `Finance/Ledger.md`.
 - **Git** (`bin/vault-sync`, after the daily run and every hour): commit, pull --rebase, push. `Finance/` is encrypted with git-crypt, so GitHub only holds encrypted bytes. It refuses to sync if git-crypt isn't set up, and on a conflict it notifies you instead of forcing. Key: `~/.config/vault/git-crypt.key`; keep a copy in your password manager. On a new Mac: clone, then `git-crypt unlock <key>`.

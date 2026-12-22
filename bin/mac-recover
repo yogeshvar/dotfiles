@@ -1,0 +1,16 @@
+#!/bin/bash
+# Interactive first-run recovery. Never run an unfiltered Lockshelf restore.
+set -euo pipefail
+gh auth status >/dev/null 2>&1 || gh auth login
+gh auth setup-git
+if [ ! -f "$HOME/.config/lockshelf/key.age" ]; then
+  owner=$(gh api user -q .login)
+  lockshelf join "$owner/lockshelf-store"
+fi
+"$HOME/dotfiles/bin/mac-secrets" recover
+names=$(lockshelf ls OPENROUTER_API_KEY)
+if grep -qx OPENROUTER_API_KEY <<<"$names" && ! security find-generic-password -s openrouter-api-key >/dev/null 2>&1; then
+  lockshelf get OPENROUTER_API_KEY | swift "$HOME/dotfiles/ai/import-key.swift"
+fi
+mkdir -p "$HOME/.cache/mac-status"
+touch "$HOME/.cache/mac-status/recovered"
