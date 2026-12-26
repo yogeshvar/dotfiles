@@ -1,0 +1,210 @@
+#!/bin/bash
+# setup: make an Omarchy PC feel like the Mac. Safe to run again.
+#
+#   omarchy/setup            install the tools, link the configs, switch the theme
+#   omarchy/setup --apps     also install the desktop apps from the Mac
+#   omarchy/setup --dry-run  print what would change, and change nothing
+#   omarchy/setup --undo     put the previous configs, theme and terminal back
+#
+# Files it replaces are moved to ~/.local/state/dotfiles-omarchy/backup first.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="$HOME/.local/state/dotfiles-omarchy"
+BACKUP="$STATE/backup"
+LINKS="$STATE/links"
+HYPRLAND="$HOME/.config/hypr/hyprland.lua"
+CURRENT="$HOME/.local/state/omarchy/current"
+MARK='-- dotfiles'
+
+TOOLS=(kitty zsh tmux yazi atuin git-delta git-lfs github-cli mpv streamlink qutebrowser python-adblock
+  wl-clipboard bat eza fd ripgrep fzf zoxide starship lazygit uv poppler ffmpegthumbnailer)
+APPS=(telegram-desktop discord moonlight-qt spotify-player aerc glow cbonsai steam)
+
+# Configs shared with the Mac: path in the repo, then path under $HOME.
+SHARED=(
+  "tmux/.tmux.conf .tmux.conf"
+  "starship/.config/starship.toml .config/starship.toml"
+  "atuin/.config/atuin/config.toml .config/atuin/config.toml"
+  "bat/.config/bat/config .config/bat/config"
+  "lazygit/.config/lazygit/config.yml .config/lazygit/config.yml"
+  "mpv/.config/mpv/mpv.conf .config/mpv/mpv.conf"
+  "mpv/.config/mpv/input.conf .config/mpv/input.conf"
+  "tw/.config/tw/channels .config/tw/channels"
+  "nvim/.config/nvim/init.lua .config/nvim/init.lua"
+  "nvim/.config/nvim/lazy-lock.json .config/nvim/lazy-lock.json"
+  "kitty/.config/kitty/quick-access-terminal.conf .config/kitty/quick-access-terminal.conf"
+  "yazi/.config/yazi/keymap.toml .config/yazi/keymap.toml"
+  "yazi/.config/yazi/theme.toml .config/yazi/theme.toml"
+  "yazi/.config/yazi/package.toml .config/yazi/package.toml"
+  "yazi/.config/yazi/plugins .config/yazi/plugins"
+  "yazi/.config/yazi/flavors .config/yazi/flavors"
+  "aerospace/.config/aerospace/aerospace.toml .config/aerospace/aerospace.toml" # read by `keys`
+)
+
+dry=0 apps=0 undo=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry=1 ;;
+    --apps) apps=1 ;;
+    --undo) undo=1 ;;
+    *) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  esac
+done
+
+say() { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
+die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+run() { if ((dry)); then echo "  would run: $*"; else "$@"; fi; }
+
+set_aside() { # set_aside <path under $HOME>
+  local path="$HOME/$1"
+  [[ -e $path || -L $path ]] || return 0
+  if ((dry)); then echo "  would back up: ~/$1"; return 0; fi
+  # Keep the first backup: that is the config from before this script.
+  local saved="$BACKUP/$1"
+  if [[ -e $saved || -L $saved ]]; then saved="$STATE/replaced-$(date +%Y%m%d-%H%M%S)/$1"; fi
+  mkdir -p "$(dirname "$saved")"
+  mv "$path" "$saved"
+  echo "  backed up: ~/$1"
+}
+
+link() { # link <file in the repo> <path under $HOME>
+  local source="$REPO/$1" target="$HOME/$2"
+  [[ -L $target && $(readlink "$target") == "$source" ]] && return 0
+  set_aside "$2"
+  if ((dry)); then echo "  would link: ~/$2"; return 0; fi
+  mkdir -p "$(dirname "$target")"
+  ln -s "$source" "$target"
+  grep -qxF "$2" "$LINKS" 2>/dev/null || echo "$2" >>"$LINKS"
+}
+
+unhook_hyprland() { sed -i "/$MARK\$/d" "$HYPRLAND"; }
+
+hook_hyprland() {
+  local tmp
+  tmp=$(mktemp)
+  awk -v mark="$MARK" '
+    index($0, mark) && substr($0, length($0) - length(mark) + 1) == mark { next }
+    /^require\("default\.hypr\.omarchy"\)/ { print "require(\"hypr.mac\") " mark; hooked = 1 }
+    /^require\("default\.hypr\.toggles"\)/ { print "require(\"hypr.mac\").apply() " mark; applied = 1 }
+    { print }
+    END {
+      if (!hooked) exit 1
+      if (!applied) print "require(\"hypr.mac\").apply() " mark
+    }' "$HYPRLAND" >"$tmp" || { rm -f "$tmp"; die "$HYPRLAND does not load Omarchy's defaults, so I left it alone"; }
+  cat "$tmp" >"$HYPRLAND"
+  rm -f "$tmp"
+}
+
+in_hyprland() { [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v hyprctl >/dev/null; }
+
+config_errors() { hyprctl configerrors | grep -v '^no errors$' | grep '[^[:space:]]' || true; }
+
+undo_all() {
+  [[ -d $STATE ]] || die "nothing to undo"
+  say "Putting the previous setup back"
+  if [[ -f $LINKS ]]; then
+    while IFS= read -r path; do
+      if [[ -L $HOME/$path && $(readlink "$HOME/$path") == "$REPO"/* ]]; then run rm "$HOME/$path"; fi
+    done <"$LINKS"
+  fi
+  if ((dry)); then echo "  would restore: everything in $BACKUP, the theme and the terminal"; return; fi
+  unhook_hyprland
+  systemctl --user disable --now fuji-wallpaper.timer 2>/dev/null || true
+  systemctl --user daemon-reload 2>/dev/null || true
+  # ~/.config/nvim was moved as a whole, so its replacement has to go first.
+  if [[ -d $BACKUP/.config/nvim && -d $HOME/.config/nvim ]]; then
+    local replaced
+    replaced="$STATE/replaced-undo-$(date +%Y%m%d-%H%M%S)/.config"
+    mkdir -p "$replaced"
+    mv "$HOME/.config/nvim" "$replaced/nvim"
+  fi
+  if [[ -d $BACKUP ]]; then cp -a "$BACKUP/." "$HOME/"; fi
+  if [[ -s $STATE/theme ]]; then omarchy-theme-set "$(cat "$STATE/theme")" || warn "could not restore the theme"; fi
+  if [[ -s $STATE/terminal ]]; then omarchy-default-terminal "$(cat "$STATE/terminal")" || warn "could not restore the terminal"; fi
+  mv "$STATE" "$STATE-undone-$(date +%Y%m%d-%H%M%S)"
+  if in_hyprland; then hyprctl reload >/dev/null; fi
+  say "Done. Installed packages were left in place."
+}
+
+# ─── checks ───────────────────────────────────────────────────────────────────
+((EUID != 0)) || die "run this as yourself, not root"
+command -v omarchy-theme-set >/dev/null || die "this is for Omarchy"
+[[ -f $HYPRLAND ]] || die "needs Omarchy 4 or later (no $HYPRLAND). Run: omarchy update"
+[[ $REPO == "$HOME/dotfiles" ]] || die "clone the repo to ~/dotfiles (it is at $REPO)"
+if ((undo)); then undo_all; exit; fi
+
+if ((!dry)); then
+  mkdir -p "$BACKUP"
+  [[ -e $STATE/theme ]] || cat "$CURRENT/theme.name" >"$STATE/theme" 2>/dev/null || true
+  [[ -e $STATE/terminal ]] || omarchy-default-terminal >"$STATE/terminal" 2>/dev/null || true
+fi
+
+# ─── packages ─────────────────────────────────────────────────────────────────
+say "Tools"
+wanted=("${TOOLS[@]}")
+if ((apps)); then wanted+=("${APPS[@]}"); fi
+packages=()
+for package in "${wanted[@]}"; do
+  pacman -Q "$package" >/dev/null 2>&1 && continue
+  if pacman -Si "$package" >/dev/null 2>&1; then packages+=("$package"); else warn "no package called $package, skipped"; fi
+done
+if ((${#packages[@]})); then run omarchy-pkg-add "${packages[@]}"; else echo "  all installed"; fi
+
+# ─── configs ──────────────────────────────────────────────────────────────────
+say "Configs"
+# Neovim would also load Omarchy's plugin/ folder, and tmux would load Omarchy's file over ours.
+if [[ ! -L $HOME/.config/nvim/init.lua ]]; then set_aside .config/nvim; fi
+set_aside .config/tmux/tmux.conf
+for entry in "${SHARED[@]}"; do
+  read -r source target <<<"$entry"
+  link "$source" "$target"
+done
+while IFS= read -r file; do
+  link "omarchy/home/$file" "$file"
+done < <(cd "$REPO/omarchy/home" && find . -type f -printf '%P\n' | sort)
+
+say "tmux plugins"
+if [[ ! -d $HOME/.tmux/plugins/tpm ]]; then
+  run git clone -q https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm" || true
+fi
+run "$HOME/.tmux/plugins/tpm/bin/install_plugins" || warn "tmux plugins did not install. Run omarchy/setup again to retry"
+
+# ─── look ─────────────────────────────────────────────────────────────────────
+say "Fuji wallpapers"
+for time in dawn day dusk night; do
+  wallpaper="$HOME/.config/omarchy/backgrounds/dracula/fuji-$time.png"
+  if [[ ! -f $wallpaper ]]; then
+    run "$REPO/wallpaper/make-wallpaper.py" --time "$time" 3840 2160 "$wallpaper" || warn "could not draw fuji-$time"
+  fi
+done
+
+say "Hyprland keys and look"
+if ((dry)); then
+  echo "  would add two lines to $HYPRLAND"
+else
+  [[ -e $STATE/hyprland.lua ]] || cp "$HYPRLAND" "$STATE/hyprland.lua" # a spare copy; --undo only removes our lines
+  before=""
+  if in_hyprland; then before=$(config_errors); fi
+  hook_hyprland
+  if in_hyprland; then
+    hyprctl reload >/dev/null
+    sleep 1
+    errors=$(config_errors)
+    if [[ -n $errors && $errors != "$before" ]]; then
+      unhook_hyprland
+      hyprctl reload >/dev/null
+      die "Hyprland rejected the Mac keys, so I took them out again:"$'\n'"$errors"
+    fi
+  fi
+fi
+
+say "Dracula theme, kitty as the terminal"
+if [[ $(cat "$CURRENT/theme.name" 2>/dev/null) != dracula ]]; then run omarchy-theme-set dracula; fi
+if [[ $(omarchy-default-terminal 2>/dev/null) != kitty ]]; then run omarchy-default-terminal kitty; fi
+run systemctl --user daemon-reload
+run systemctl --user enable --now fuji-wallpaper.timer
+run "$HOME/.local/bin/fuji-wallpaper"
+
+if ((dry)); then say "Dry run: nothing was changed."; else say "Done. Open a new terminal with alt+enter. To go back: omarchy/setup --undo"; fi

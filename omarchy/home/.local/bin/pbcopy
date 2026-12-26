@@ -1,0 +1,3 @@
+#!/bin/sh
+# pbcopy for Linux, so the Mac's tmux config and scripts work unchanged.
+exec wl-copy

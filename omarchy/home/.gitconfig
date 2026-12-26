@@ -1,0 +1,9 @@
+# git on Omarchy: the Mac's config, then the gh path that differs on Linux.
+[include]
+	path = ~/dotfiles/git/.gitconfig
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential

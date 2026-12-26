@@ -63,7 +63,8 @@ export LG_CONFIG_FILE=$HOME/.config/lazygit/config.yml   # lazygit defaults to ~
 ### Cache slow `tool init` output; regenerated automatically when the tool is updated.
 _cached_init() {   # _cached_init <name> <command...>
   local f=~/.cache/zsh/$1.zsh bin=${commands[$2]}
-  if [[ ! -s $f || -n $bin && $bin -nt $f ]]; then
+  [[ -n $bin ]] || return 0   # not installed on this machine
+  if [[ ! -s $f || $bin -nt $f ]]; then
     mkdir -p ~/.cache/zsh && "${@:2}" >| $f
   fi
   source $f

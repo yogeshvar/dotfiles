@@ -58,6 +58,30 @@ The agent stops and asks before anything that needs the Lockshelf recovery passp
 
 macOS settings (key repeat, no animations, Dock, Finder, Caps Lock → Control, cmd+space freed for Raycast) live in `macos/defaults.sh` — safe to re-run.
 
+## Omarchy PC
+
+The same keys, theme and terminal tools on a PC running [Omarchy](https://omarchy.org) 4 or later. Clone the repo to `~/dotfiles`, then:
+
+```sh
+omarchy/setup --dry-run   # print what would change
+omarchy/setup             # --apps also installs Telegram, Discord, Steam and the rest
+omarchy/setup --undo      # put the previous configs, theme and terminal back
+```
+
+Files it replaces are moved to `~/.local/state/dotfiles-omarchy/backup`. It is safe to run again.
+
+| Modifier | On the PC |
+|---|---|
+| `alt` | Windows and workspaces, with AeroSpace's keys (`omarchy/home/.config/hypr/mac.lua`) |
+| `super` | `cmd`. While kitty has focus, its shortcuts win over Omarchy's. `super+1-9` and `super+return` keep Omarchy's meaning |
+| `ctrl+a` | tmux |
+
+- Caps Lock is Control, as on the Mac. This replaces Omarchy's `shift+caps` compose key.
+- `alt+s` (AeroSpace's accordion) stacks windows full size; `alt+b` goes back to tiles.
+- zsh runs inside kitty only. The login shell stays bash, which Omarchy expects.
+- Shared configs (tmux, nvim, starship, mpv and others) are links to the Mac's files. `omarchy/home` holds only what has to differ on Linux.
+- Not carried over: sketchybar (Omarchy's bar stays), Hammerspoon, Raycast, Übersicht, the launchd jobs, and AI agent settings.
+
 ## Scripts
 
 Run `bins` to list every script in `bin/` with one line each (`bins vault`, `bins mac` for one group). Names start with their area: `vault-*` second brain, `mac-*` this Mac (status, backup, secrets, repos, power), `sit-*` employer repos, `grok-*`/`agent-*` AI agents. Helpers that keybindings call live in `bin/_internal/`.

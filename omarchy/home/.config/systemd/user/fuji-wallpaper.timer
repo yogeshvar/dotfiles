@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the Fuji wallpaper on the hour
+
+[Timer]
+OnCalendar=hourly
+OnStartupSec=20s
+
+[Install]
+WantedBy=timers.target
