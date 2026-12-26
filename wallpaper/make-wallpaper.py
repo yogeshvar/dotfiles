@@ -18,6 +18,7 @@ Hammerspoon (hammerspoon/.hammerspoon/wallpaper.lua) shows the one that fits the
 """
 import math
 import random
+import subprocess
 import sys
 from pathlib import Path
 
@@ -41,6 +42,8 @@ D = {  # Dracula
     "orange": (255, 184, 108), "yellow": (241, 250, 140),
 }
 MINCHO = "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc"
+if not Path(MINCHO).exists():   # Linux: whichever Japanese serif font is installed
+    MINCHO = subprocess.run(["fc-match", "-f", "%{file}", "serif:lang=ja"], capture_output=True, text=True, check=True).stdout
 
 
 def lerp(a, b, t):

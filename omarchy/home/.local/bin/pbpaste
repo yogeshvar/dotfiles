@@ -1,0 +1,3 @@
+#!/bin/sh
+# pbpaste for Linux.
+exec wl-paste --no-newline

@@ -1,0 +1,9 @@
+#!/bin/sh
+# open for Linux: `open <file|url>...`, and `open -R <file>` for its folder.
+if [ "${1:-}" = -R ]; then
+  shift
+  set -- "$(dirname -- "$1")"
+fi
+for target in "$@"; do
+  setsid xdg-open "$target" >/dev/null 2>&1 &
+done

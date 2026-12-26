@@ -1,0 +1,24 @@
+# yazi on Omarchy: yazi/.config/yazi/yazi.toml without Finder and Finder tags.
+[mgr]
+show_hidden = true
+sort_by = "natural"
+sort_dir_first = true
+linemode = "size"
+
+[opener]
+edit = [{ run = 'nvim "$@"', block = true, desc = "nvim" }]
+open = [{ run = 'xdg-open "$1"', orphan = true, desc = "Open" }]
+reveal = [{ run = 'xdg-open "$(dirname "$1")"', orphan = true, desc = "Show in file manager" }]
+
+[open]
+prepend_rules = [
+  { mime = "text/*", use = ["edit", "reveal"] },
+  { mime = "application/json", use = ["edit", "reveal"] },
+  { mime = "inode/empty", use = ["edit"] },
+]
+
+[plugin]
+prepend_fetchers = [
+  { id = "git", url = "*",  run = "git", group = "git" },
+  { id = "git", url = "*/", run = "git", group = "git" },
+]

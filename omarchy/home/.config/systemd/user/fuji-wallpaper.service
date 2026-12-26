@@ -1,0 +1,6 @@
+[Unit]
+Description=Show the Fuji wallpaper that fits the time of day
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/fuji-wallpaper
