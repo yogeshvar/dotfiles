@@ -16,9 +16,17 @@ LINKS="$STATE/links"
 HYPRLAND="$HOME/.config/hypr/hyprland.lua"
 CURRENT="$HOME/.local/state/omarchy/current"
 MARK='-- dotfiles'
+SHELL_JSON="$HOME/.config/omarchy/shell.json"
+SHELL_DEFAULTS="${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json"
+
+# The app icons on the bar's workspaces, the same font as on the Mac.
+APP_FONT="$HOME/.local/share/fonts/sketchybar-app-font.ttf"
+APP_FONT_URL=https://github.com/kvndrsslr/sketchybar-app-font/releases/download/v3.0.54/sketchybar-app-font.ttf
+APP_FONT_SHA=e9d61673eaa614a01951234061c84347667eaec6e875251adb6e844b09b5bd0a
 
 TOOLS=(kitty zsh tmux yazi atuin git-delta git-lfs github-cli mpv streamlink qutebrowser python-adblock
-  wl-clipboard bat eza fd ripgrep fzf zoxide starship lazygit uv poppler ffmpegthumbnailer)
+  wl-clipboard bat eza fd ripgrep fzf zoxide starship lazygit uv poppler ffmpegthumbnailer
+  inter-font ttf-hack-nerd ttf-meslo-nerd) # inter-font stands in for the Mac's SF Pro
 APPS=(telegram-desktop discord moonlight-qt spotify-player aerc glow cbonsai steam)
 
 # Configs shared with the Mac: path in the repo, then path under $HOME.
@@ -97,6 +105,43 @@ hook_hyprland() {
   rm -f "$tmp"
 }
 
+install_app_font() {
+  local tmp
+  tmp=$(mktemp)
+  if curl -fsSL -o "$tmp" "$APP_FONT_URL" && echo "$APP_FONT_SHA  $tmp" | sha256sum --quiet -c -; then
+    install -Dm644 "$tmp" "$APP_FONT"
+    rm -f "$tmp"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+edit_shell_json() { # edit_shell_json <jq arguments>: Omarchy's own defaults when there is no file yet
+  local source="$SHELL_JSON" tmp
+  [[ -s $source ]] || source="$SHELL_DEFAULTS"
+  tmp=$(mktemp)
+  if jq "$@" "$source" >"$tmp"; then
+    mkdir -p "$(dirname "$SHELL_JSON")"
+    cat "$tmp" >"$SHELL_JSON"
+    rm -f "$tmp"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+# Swap in the Mac's bar layout, and keep any widget that is neither in it nor in Omarchy's defaults.
+# "opaque" stops Omarchy from recolouring the text to suit the wallpaper. The theme makes it see-through.
+mac_bar() {
+  edit_shell_json --slurpfile mac "$REPO/omarchy/bar-layout.json" --slurpfile defaults "$SHELL_DEFAULTS" '
+    def ids: [.[]? | .[]?.id];
+    ($mac[0] | ids) as $placed | ($defaults[0].bar.layout | ids) as $stock
+    | [.bar.layout[]?[]? | select(.id as $id | ($placed + $stock | index($id)) == null)] as $extra
+    | .bar.position = "top" | .bar.background = "opaque"
+    | .bar.layout = ($mac[0] | .right |= ((map(.id == "omarchy.power") | index(true)) as $at | .[:$at] + $extra + .[$at:]))'
+}
+
 in_hyprland() { [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v hyprctl >/dev/null; }
 
 config_errors() { hyprctl configerrors | grep -v '^no errors$' | grep '[^[:space:]]' || true; }
@@ -121,10 +166,11 @@ undo_all() {
     mv "$HOME/.config/nvim" "$replaced/nvim"
   fi
   if [[ -d $BACKUP ]]; then cp -a "$BACKUP/." "$HOME/"; fi
+  if [[ -s $STATE/bar.json ]]; then edit_shell_json --slurpfile bar "$STATE/bar.json" '.bar = $bar[0]' || warn "could not restore the bar"; fi
   if [[ -s $STATE/theme ]]; then omarchy-theme-set "$(cat "$STATE/theme")" || warn "could not restore the theme"; fi
   if [[ -s $STATE/terminal ]]; then omarchy-default-terminal "$(cat "$STATE/terminal")" || warn "could not restore the terminal"; fi
   mv "$STATE" "$STATE-undone-$(date +%Y%m%d-%H%M%S)"
-  if in_hyprland; then hyprctl reload >/dev/null; fi
+  if in_hyprland; then hyprctl reload >/dev/null; omarchy-restart-shell || true; fi
   say "Done. Installed packages were left in place."
 }
 
@@ -171,6 +217,10 @@ if [[ ! -d $HOME/.tmux/plugins/tpm ]]; then
 fi
 run "$HOME/.tmux/plugins/tpm/bin/install_plugins" || warn "tmux plugins did not install. Run omarchy/setup again to retry"
 
+say "Fonts"
+if [[ ! -f $APP_FONT ]]; then run install_app_font || warn "could not download the bar's app icons. Run omarchy/setup again to retry"; fi
+run fc-cache || true # fails when any font folder is unreadable; the fonts still work
+
 # ─── look ─────────────────────────────────────────────────────────────────────
 say "Fuji wallpapers"
 for time in dawn day dusk night; do
@@ -201,8 +251,26 @@ else
 fi
 
 say "Dracula theme, kitty as the terminal"
-if [[ $(cat "$CURRENT/theme.name" 2>/dev/null) != dracula ]]; then run omarchy-theme-set dracula; fi
+theme_is_current() {
+  [[ $(cat "$CURRENT/theme.name" 2>/dev/null) == dracula ]] && grep -q "SketchyBar's floating look" "$CURRENT/theme/shell.toml" 2>/dev/null
+}
+if ! theme_is_current; then run omarchy-theme-set dracula; fi
 if [[ $(omarchy-default-terminal 2>/dev/null) != kitty ]]; then run omarchy-default-terminal kitty; fi
+
+say "Bar"
+if jq -e '[.bar.layout[]?[]?.id] | index("mac-spaces")' "$SHELL_JSON" >/dev/null 2>&1; then
+  echo "  already set up"
+else
+  if ((!dry)) && [[ ! -e $STATE/bar.json ]]; then
+    source="$SHELL_JSON"
+    [[ -s $source ]] || source="$SHELL_DEFAULTS"
+    jq .bar "$source" >"$STATE/bar.json"
+  fi
+  run mac_bar
+fi
+if in_hyprland; then run omarchy-restart-shell || warn "restart the bar yourself: omarchy restart shell"; fi
+
+say "Wallpaper that follows the clock"
 run systemctl --user daemon-reload
 run systemctl --user enable --now fuji-wallpaper.timer
 run "$HOME/.local/bin/fuji-wallpaper"

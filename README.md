@@ -80,7 +80,9 @@ Files it replaces are moved to `~/.local/state/dotfiles-omarchy/backup`. It is s
 - `alt+s` (AeroSpace's accordion) stacks windows full size; `alt+b` goes back to tiles.
 - zsh runs inside kitty only. The login shell stays bash, which Omarchy expects.
 - Shared configs (tmux, nvim, starship, mpv and others) are links to the Mac's files. `omarchy/home` holds only what has to differ on Linux.
-- Not carried over: sketchybar (Omarchy's bar stays), Hammerspoon, Raycast, Übersicht, the launchd jobs, and AI agent settings.
+- The top bar is Omarchy's own, dressed like sketchybar: kanji workspaces with app icons, the focused app, a pink `RESIZE` pill, and Omarchy's widgets on floating islands (`omarchy/bar-layout.json`, `omarchy/home/.config/omarchy/bar/modules`). Your settings in `~/.config/omarchy/shell.json` other than the bar stay as they are.
+- Inter replaces SF Pro, which Apple licenses for its own platforms only. The terminal font is the same JetBrains Mono.
+- Not carried over: Hammerspoon, Raycast, Übersicht, the launchd jobs, and AI agent settings.
 
 ## Scripts
 

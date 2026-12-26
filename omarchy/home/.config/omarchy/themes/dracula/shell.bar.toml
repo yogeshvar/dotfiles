@@ -1,0 +1,11 @@
+# SketchyBar's floating look: a see-through bar with room for the 30px islands
+# drawn by ~/.config/omarchy/bar/modules. Replaces the generated [bar] section.
+background       = "#282a36"
+background-alpha = 0
+text             = "#f8f8f2"
+active           = "#ff5555"
+scale-with-font  = true
+size-horizontal  = 40
+size-vertical    = 40
+icon-size        = 14
+icon-canvas      = 18

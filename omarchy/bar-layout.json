@@ -1,0 +1,34 @@
+{
+  "left": [
+    { "id": "mac-island", "type": "qml" },
+    { "id": "omarchy.menu" },
+    { "id": "mac-end", "type": "qml" },
+    { "id": "mac-spaces", "type": "qml" },
+    { "id": "mac-front-app", "type": "qml" }
+  ],
+  "centerBegin": [],
+  "center": [],
+  "centerEnd": [],
+  "right": [
+    { "id": "mac-island", "type": "qml" },
+    { "id": "omarchy.media" },
+    { "id": "mac-end", "type": "qml" },
+    { "id": "mac-island", "type": "qml" },
+    { "id": "omarchy.indicators" },
+    { "id": "omarchy.system-update" },
+    { "id": "omarchy.tray" },
+    { "id": "omarchy.camera" },
+    { "id": "omarchy.keyboard-layout" },
+    { "id": "omarchy.agents" },
+    { "id": "omarchy.mv7plus" },
+    { "id": "omarchy.bluetooth" },
+    { "id": "omarchy.audio" },
+    { "id": "omarchy.network" },
+    { "id": "omarchy.monitor" },
+    { "id": "omarchy.power" },
+    { "id": "mac-end", "type": "qml" },
+    { "id": "mac-island", "type": "qml" },
+    { "id": "omarchy.clock", "format": "ddd. d MMM.  HH:mm", "formatAlt": "dddd d MMMM yyyy 'W'ww" },
+    { "id": "mac-end", "type": "qml" }
+  ]
+}
